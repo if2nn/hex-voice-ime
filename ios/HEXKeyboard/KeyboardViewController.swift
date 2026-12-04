@@ -960,7 +960,10 @@ final class KeyboardViewController: UIInputViewController {
             keyboard.onTextEdit = { [weak self] in self?.observeDictationEdits(fromKeys: true) }
             keyboard.onDeleteWillBegin = { [weak self] in
                 guard let self else { return false }
-                if self.viewModel.offersUndoClear {
+                // Only while the field is still as the clear left it: after new text, delete deletes.
+                let proxy = self.textDocumentProxy
+                if self.viewModel.offersUndoClear, (proxy.documentContextBeforeInput ?? "").isEmpty,
+                   (proxy.documentContextAfterInput ?? "").isEmpty {
                     self.undoClear()
                     return true
                 }
