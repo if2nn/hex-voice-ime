@@ -1483,7 +1483,7 @@ final class KeyboardViewController: UIInputViewController {
         guard nineKey == nil, fullKeyboard == nil, let surface else { return }
         closeBarEmojiPanel()
         viewModel.showsClipboard = false
-        let model = NineKeyModel(keys: .nine, fuzzy: CloudSettings().fuzzyPinyin)
+        let model = NineKeyModel(keys: CloudSettings().pinyinLetters ? .letters : .nine, fuzzy: CloudSettings().fuzzyPinyin)
         model.insert = { [weak self] text in
             guard let self else { return }
             self.typingLog?.edit("insert", [
@@ -1580,6 +1580,12 @@ final class KeyboardViewController: UIInputViewController {
             onFeedback: { [weak self] in self?.viewModel.onKeyFeedback?() },
             onReturn: { [weak self] in self?.viewModel.onReturn?() },
             onEnglish: { [weak self] in self?.change(to: .english) },
+            onKeysToggle: { [weak self] in
+                guard let self, self.nineKey != nil else { return }
+                CloudSettings().pinyinLetters.toggle()
+                self.closeNineKey()
+                self.openNineKey()
+            },
             offersUndoClear: viewModel.offersUndoClear,
             onClearAll: { [weak self] in self?.viewModel.onClearAll?() },
             onUndoClear: { [weak self] in self?.viewModel.onUndoClear?() }

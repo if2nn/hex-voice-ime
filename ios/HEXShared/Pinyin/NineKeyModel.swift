@@ -28,7 +28,7 @@ final class NineKeyModel: ObservableObject {
 
     private let engine: RimeEngine?
     private let table: PinyinEngine?
-    private let keys: Keys
+    let keys: Keys
     private var rerankTask: Task<Void, Never>?
     private static let longest = 80
     private static let backspace: Int32 = 0xff08

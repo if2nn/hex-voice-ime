@@ -16,6 +16,8 @@ struct NineKeyView: View {
     var onFeedback: () -> Void
     var onReturn: () -> Void
     var onEnglish: () -> Void
+    /// The other set of Chinese keys: nine keys, or 26 letters.
+    var onKeysToggle: () -> Void = {}
     /// The delete key swiped up clears the field, and for a few seconds after undoes that.
     var offersUndoClear = false
     var onClearAll: () -> Void = {}
@@ -39,6 +41,7 @@ struct NineKeyView: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.isComposing { strip }
+            if model.keys == .letters { letterKeys } else {
             HStack(spacing: Self.gap) {
                 side
                 VStack(spacing: Self.gap) {
@@ -48,10 +51,12 @@ struct NineKeyView: View {
                         }
                     }
                     HStack(spacing: Self.gap) {
-                        functionButton(model.showsNumbers ? "拼" : "123", label: model.showsNumbers ? "拼音" : "数字") {
+                        functionButton(model.showsNumbers ? "拼" : "123", label: model.showsNumbers ? "拼音" : "数字", id: "ninekey-numbers") {
                             model.showsNumbers.toggle()
                         }
                         .frame(width: Self.smallKey)
+                        functionButton("全拼", label: "全拼键盘", id: "ninekey-letters") { onKeysToggle() }
+                            .frame(width: Self.smallKey)
                         Button {
                             onFeedback()
                             if model.isComposing { model.pickFirst() } else { model.enter(model.showsNumbers ? "0" : " ") }
@@ -108,8 +113,114 @@ struct NineKeyView: View {
             }
             .padding(.horizontal, Self.gap)
             .padding(.bottom, 4)
+            }
         }
         .frame(height: Self.keysHeight + (model.isComposing ? Self.rowHeight : 0))
+    }
+
+    // MARK: 26 letters
+
+    private static let letterRows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+
+    /// Whole pinyin on 26 letters: the same row above, the same delete, return and switches.
+    private var letterKeys: some View {
+        VStack(spacing: Self.gap) {
+            HStack(spacing: 5) {
+                if model.showsNumbers {
+                    ForEach(Array("1234567890"), id: \.self) { digit in letterKey(String(digit)) { model.enter(String(digit)) } }
+                } else {
+                    ForEach(Array(Self.letterRows[0]), id: \.self) { letter in letterKey(letter) }
+                }
+            }
+            HStack(spacing: 5) {
+                if model.showsNumbers {
+                    ForEach(["-", "/", "：", "；", "（", "）", "¥", "@", "“", "”"], id: \.self) { mark in letterKey(mark) { model.enter(mark) } }
+                } else {
+                    ForEach(Array(Self.letterRows[1]), id: \.self) { letter in letterKey(letter) }
+                }
+            }
+            .padding(.horizontal, model.showsNumbers ? 0 : 16)
+            HStack(spacing: 5) {
+                functionButton("分词", label: "分词", id: "ninekey-separator") { if model.isComposing { model.type(Character("'")) } }
+                    .frame(width: 44)
+                if model.showsNumbers {
+                    ForEach(["。", "，", "、", "？", "！", "…", "～"], id: \.self) { mark in letterKey(mark) { model.enter(mark) } }
+                } else {
+                    ForEach(Array(Self.letterRows[2]), id: \.self) { letter in letterKey(letter) }
+                }
+                NineKeyDelete(
+                    ink: text,
+                    fill: functionKey,
+                    offersUndo: offersUndoClear && !model.isComposing,
+                    onDelete: { onFeedback(); model.delete() },
+                    onClearAll: { onFeedback(); if model.isComposing { model.clear() } else { onClearAll() } },
+                    onUndo: { onFeedback(); onUndoClear() }
+                )
+                .frame(width: 44)
+                .accessibilityIdentifier("ninekey-delete")
+            }
+            HStack(spacing: 5) {
+                functionButton(model.showsNumbers ? "拼" : "123", label: model.showsNumbers ? "拼音" : "数字", id: "ninekey-numbers") {
+                    model.showsNumbers.toggle()
+                }
+                .frame(width: 44)
+                functionButton("九宫", label: "九宫格键盘", id: "ninekey-nine") { onKeysToggle() }
+                    .frame(width: 44)
+                functionButton(model.isComposing ? "重输" : "，", label: model.isComposing ? "重输" : "逗号", id: "ninekey-comma") {
+                    if model.isComposing { model.clear() } else { model.enter("，") }
+                }
+                .frame(width: 40)
+                Button {
+                    onFeedback()
+                    if model.isComposing { model.pickFirst() } else { model.enter(" ") }
+                } label: {
+                    keyFace(model.isComposing ? "选定" : "空格", fill: key, size: 15)
+                }
+                .buttonStyle(NineKeyPress())
+                .accessibilityLabel(model.isComposing ? "选定" : "空格")
+                .accessibilityIdentifier("ninekey-space")
+                functionButton("。", label: "句号", id: "ninekey-period") { model.enter("。") }
+                    .frame(width: 40)
+                functionButton("英", label: "英文键盘", id: "ninekey-english") { onEnglish() }
+                    .frame(width: 44)
+                Button {
+                    if returnHeld { returnHeld = false; return }
+                    onFeedback()
+                    if model.isComposing { model.enterLetters() } else { onReturn() }
+                } label: {
+                    keyFace(model.isComposing ? "确认" : returnTitle, fill: returnIsAction && !model.isComposing ? Color.blue : functionKey, size: 15,
+                            ink: returnIsAction && !model.isComposing ? .white : nil)
+                }
+                .buttonStyle(NineKeyPress())
+                .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    guard !model.isComposing, let onReturnHeld, onReturnHeld() else { return }
+                    returnHeld = true
+                    onFeedback()
+                })
+                .frame(width: 62)
+                .accessibilityLabel(model.isComposing ? "确认" : returnTitle)
+                .accessibilityIdentifier("ninekey-return")
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
+    }
+
+    private func letterKey(_ title: String, action: (() -> Void)? = nil) -> some View {
+        Button {
+            onFeedback()
+            action?()
+        } label: {
+            keyFace(title, fill: key, size: 20)
+                .shadow(color: .black.opacity(isDark ? 0 : 0.18), radius: 0, y: 1)
+        }
+        .buttonStyle(NineKeyPress())
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("ninekey-\(title)")
+    }
+
+    private func letterKey(_ letter: Character) -> some View {
+        letterKey(String(letter)) { model.type(letter) }
     }
 
     // MARK: Candidates

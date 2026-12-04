@@ -61,6 +61,7 @@ nonisolated struct CloudSettings: @unchecked Sendable {
         static let webhookURL = "cloud.webhook.url"
         static let barPunctuation = "bar.punctuation"
         static let precisePinyin = "pinyin.precise"
+        static let pinyinLetters = "pinyin.letters"
         static let returnBreaksLine = "return.breaksLine"
         static let jevKey = "jev.key"
         static let jevURL = "jev.url"
@@ -247,6 +248,12 @@ nonisolated struct CloudSettings: @unchecked Sendable {
 
     /// The nine-key keyboard hears zh/z, ch/c, sh/s, ang/an, eng/en and ing/in as the same.
     /// On until switched off.
+    /// The Chinese keyboard's keys: 26 letters (whole pinyin) rather than the nine phone keys.
+    var pinyinLetters: Bool {
+        get { defaults?.bool(forKey: Key.pinyinLetters) ?? false }
+        nonmutating set { defaults?.set(newValue, forKey: Key.pinyinLetters) }
+    }
+
     var fuzzyPinyin: Bool {
         get { !(defaults?.bool(forKey: Key.precisePinyin) ?? false) }
         nonmutating set { defaults?.set(!newValue, forKey: Key.precisePinyin) }
