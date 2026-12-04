@@ -414,6 +414,8 @@ struct ContentView: View {
             LanguageModelSettingsPage()
         case .journal:
             JournalSettingsPage()
+        case .clipboard:
+            ClipboardSettingsPage()
         case .dictation:
             DictationSettingsPage(dictation: dictation, opensAtSpeechModel: dictationOpensAtSpeechModel)
         case .keyboard:

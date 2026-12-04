@@ -7436,6 +7436,56 @@
           }
         }
       }
+    },
+    "Text to keep pinned" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要收藏的文字"
+          }
+        }
+      }
+    },
+    "Pinned" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收藏"
+          }
+        }
+      }
+    },
+    "Recent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近"
+          }
+        }
+      }
+    },
+    "Clear recent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清空最近"
+          }
+        }
+      }
+    },
+    "What you copy joins this list when the Hex keyboard opens; the keyboard’s clipboard button shows it. Pinned items stay until you remove them, the rest keep the newest %lld. To stop iOS asking each time, set Settings › Apps › Hex › Paste from Other Apps to Allow." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你复制的内容会在 Hex 键盘打开时加入这个列表，点键盘上的剪贴板按钮就能看到。收藏的会一直保留，其余只保留最新的 %lld 条。想让 iOS 不再每次询问，请把 设置 › App › Hex › 从其他 App 粘贴 设为“允许”。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
