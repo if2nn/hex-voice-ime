@@ -192,6 +192,14 @@ final class KeyboardLocalDictation {
         let oldPhase = session.phase
         session = next
         let newPhase = next.phase
+        switch newPhase {
+        case .idle, .failed:
+            // A capture that never started leaves the stream opened at its tap.
+            earlyCloud?.stream.cancel()
+            earlyCloud = nil
+        default:
+            break
+        }
         if case .idle = newPhase {
             liveText?.end()
         } else if case .failed = newPhase {
@@ -220,6 +228,29 @@ final class KeyboardLocalDictation {
         return KeyboardLocalDictation.lastOwnerID
     }()
     private var capture: KeyboardWebCapture?
+    /// Soniox opened at the tap, at the rate the microphone last gave, so the connection is
+    /// made while the microphone opens instead of after it.
+    private var earlyCloud: (jobID: String, sampleRate: Double, stream: SonioxStream)?
+    private static var lastSampleRate: Double? {
+        get {
+            let rate = UserDefaults.standard.double(forKey: "capture.lastSampleRate")
+            return rate > 0 ? rate : nil
+        }
+        set { UserDefaults.standard.set(newValue ?? 0, forKey: "capture.lastSampleRate") }
+    }
+
+    /// The stream opened at the tap if it is this capture's, else a new one.
+    private func cloudStream(jobID: String, sampleRate: Double, terms: [String]) -> SonioxStream? {
+        Self.lastSampleRate = sampleRate
+        let early = earlyCloud
+        earlyCloud = nil
+        if let early, early.jobID == jobID, early.sampleRate == sampleRate, !early.stream.hasFailed {
+            KeyboardProbeLog.shared.write("soniox: using the stream opened at the tap")
+            return early.stream
+        }
+        early?.stream.cancel()
+        return KeyboardCloud.startStream(sampleRate: sampleRate, terms: terms)
+    }
     /// Another app played audio as this capture began, which WebKit's capture interrupts.
     private var otherAudioAtStart = false
     /// After a capture ends, long enough for WebKit to have let its audio session go.
@@ -557,6 +588,12 @@ final class KeyboardLocalDictation {
             corrections: corrections()
         )
         let job = Job(id: jobID, document: currentDocument(), preferences: preferences)
+        earlyCloud?.stream.cancel()
+        earlyCloud = nil
+        if let rate = Self.lastSampleRate,
+           let stream = KeyboardCloud.startStream(sampleRate: rate, terms: preferences.recognitionHints) {
+            earlyCloud = (jobID, rate, stream)
+        }
         let timeline = CaptureTimeline(
             pressedAt: min(pressedAt ?? requestedTime, requestedTime),
             requestedAt: requestedTime
@@ -702,7 +739,7 @@ final class KeyboardLocalDictation {
                 do {
                     let url = FileManager.default.temporaryDirectory.appendingPathComponent("keyboard-\(jobID).wav")
                     let pcmFile = try KeyboardPCMFile(url: url, sampleRate: sampleRate)
-                    let cloud = KeyboardCloud.startStream(sampleRate: sampleRate, terms: state.job.preferences.recognitionHints)
+                    let cloud = cloudStream(jobID: jobID, sampleRate: sampleRate, terms: state.job.preferences.recognitionHints)
                     let live = KeyboardLiveDictation.start(sampleRate: sampleRate, text: liveText, cloud: cloud)
                     state.resources = .awaitingFirstAudio(
                         sink: AudioSink(pcmFile: pcmFile, live: live, cloud: cloud),
