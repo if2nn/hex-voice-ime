@@ -1,0 +1,223 @@
+import XCTest
+@testable import HEX
+
+/// The cloud speech, language model and journal code that needs no network.
+final class CloudTests: XCTestCase {
+    private var folder: URL!
+    private var defaults: UserDefaults!
+    private var suite = ""
+
+    override func setUp() {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("cloud-tests-\(UUID().uuidString)")
+        suite = "cloud-tests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: folder)
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    // MARK: Soniox tokens
+
+    func testFinalTokensAccumulateAndTheTentativeTailIsReplaced() {
+        var tokens = SonioxTokens()
+        tokens.apply([
+            ["text": "我们", "is_final": true, "language": "zh"],
+            ["text": "明天", "is_final": false, "language": "zh"],
+        ])
+        XCTAssertEqual(tokens.live.settled, "我们")
+        XCTAssertEqual(tokens.live.tentative, "明天")
+        tokens.apply([
+            ["text": "明天 ", "is_final": true, "language": "zh"],
+            ["text": "deploy", "is_final": false, "language": "en"],
+        ])
+        XCTAssertEqual(tokens.live.settled, "我们明天")
+        XCTAssertEqual(tokens.transcript.text, "我们明天 deploy", "the tail counts when the stream ends early")
+        XCTAssertEqual(tokens.transcript.language, "zh")
+        XCTAssertNil(tokens.transcript.translation)
+    }
+
+    func testTranslationTokensAreKeptApartAndMarkersDropped() {
+        var tokens = SonioxTokens()
+        tokens.apply([
+            ["text": "你好", "is_final": true, "language": "zh", "translation_status": "original"],
+            ["text": "Hello", "is_final": true, "language": "en", "translation_status": "translation"],
+            ["text": "<end>", "is_final": true],
+        ])
+        XCTAssertEqual(tokens.transcript.text, "你好")
+        XCTAssertEqual(tokens.transcript.translation, "Hello")
+        XCTAssertEqual(tokens.transcript.language, "zh", "the translation's language isn't what was spoken")
+    }
+
+    // MARK: Audio
+
+    func testDownsamplerKeepsEverySecondAtSixteenKilohertz() {
+        var downsampler = PCMDownsampler(inputRate: 48_000)
+        var out = 0
+        // 1 s in uneven chunks, as the capture page sends them.
+        for frames in [4_096, 4_096, 1_000, 38_808] {
+            out += downsampler.process(Data(count: frames * 2)).count / 2
+        }
+        XCTAssertEqual(out, 16_000)
+        XCTAssertEqual(downsampler.outputRate, 16_000)
+    }
+
+    func testDownsamplerLeavesSixteenKilohertzAlone() {
+        var downsampler = PCMDownsampler(inputRate: 16_000)
+        let chunk = Data((0..<200).map { UInt8($0 % 251) })
+        XCTAssertEqual(downsampler.process(chunk), chunk)
+    }
+
+    func testWAVHeaderIsFortyFourBytesWithTheSizes() {
+        let header = WAVFile.header(sampleRate: 16_000, byteCount: 32_000)
+        XCTAssertEqual(header.count, 44)
+        XCTAssertEqual(String(data: header.prefix(4), encoding: .ascii), "RIFF")
+        XCTAssertEqual(header.subdata(in: 40..<44).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }, 32_000)
+        XCTAssertEqual(header.subdata(in: 24..<28).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }, 16_000)
+    }
+
+    // MARK: OpenAI-compatible
+
+    func testEndpointTakesABaseWithOrWithoutThePath() {
+        XCTAssertEqual(OpenAIEndpoint.url(base: "https://api.example.com/v1/", path: "/chat/completions")?.absoluteString, "https://api.example.com/v1/chat/completions")
+        XCTAssertEqual(OpenAIEndpoint.url(base: "https://api.example.com/v1/chat/completions", path: "/chat/completions")?.absoluteString, "https://api.example.com/v1/chat/completions")
+    }
+
+    func testLanguageModelReplyDropsThinkingAndEchoedTags() throws {
+        let reply = #"{"choices":[{"message":{"content":"<think>hmm</think>\n<transcript>\n明天四点开会。\n</transcript>"}}]}"#
+        let text = CloudPrompts.unwrapped(try LanguageModelClient.parse(Data(reply.utf8)))
+        XCTAssertEqual(text, "明天四点开会。")
+        XCTAssertThrowsError(try LanguageModelClient.parse(Data(#"{"choices":[{"message":{"content":""}}]}"#.utf8)))
+    }
+
+    func testLanguageModelBodyIsDeterministicAndCanOmitTemperature() {
+        let body = LanguageModelClient.body(model: "m", system: "s", text: "t")
+        XCTAssertEqual(body["temperature"] as? Int, 0)
+        XCTAssertNil(LanguageModelClient.body(model: "m", system: "s", text: "t", temperature: false)["temperature"])
+        let messages = body["messages"] as? [[String: String]]
+        XCTAssertEqual(messages?.map { $0["role"] }, ["system", "user"])
+    }
+
+    // MARK: Prompts
+
+    func testPolishPromptsPassTheDictationAsDataAndNeverTranslate() {
+        for level in CloudPrompts.PolishLevel.allCases {
+            let prompt = CloudPrompts.polish(level)
+            XCTAssertTrue(prompt.contains("<transcript>"), "\(level)")
+            XCTAssertTrue(prompt.contains("Never translate"), "\(level)")
+            XCTAssertTrue(prompt.contains("numbered list"), "\(level)")
+            XCTAssertEqual(prompt.contains("Self correction merge"), level != .light, "\(level)")
+        }
+        XCTAssertEqual(CloudPrompts.transcript("a"), "<transcript>\na\n</transcript>")
+        XCTAssertTrue(CloudPrompts.translate.contains("{target_language}"))
+    }
+
+    func testPolishPromptFollowsTheLevelUntilItIsYourOwn() {
+        let settings = CloudSettings(defaults: defaults)
+        XCTAssertEqual(settings.polishPrompt, CloudPrompts.polish(.standard))
+        settings.polishLevel = .rewrite
+        XCTAssertEqual(settings.polishPrompt, CloudPrompts.polish(.rewrite))
+        settings.polishPrompt = "mine"
+        settings.polishLevel = .light
+        XCTAssertEqual(settings.polishPrompt, "mine")
+    }
+
+    // MARK: Settings
+
+    func testACloudServiceWithoutItsKeyFallsBackToTheIPhone() {
+        let settings = CloudSettings(defaults: defaults)
+        settings.speechProvider = .soniox
+        XCTAssertEqual(settings.activeSpeechProvider, .onDevice)
+        settings.sonioxKey = "k"
+        XCTAssertEqual(settings.activeSpeechProvider, .soniox)
+        XCTAssertEqual(settings.languageHints, ["zh", "en"])
+    }
+
+    // MARK: App Group
+
+    func testASignedGroupRenamedByTheSigningToolIsUsed() {
+        let base = "group.anomaly.hex.mobile"
+        XCTAssertEqual(AppGroupID.pick(from: [base], base: base) { _ in true }, base)
+        let renamed = "group.anomaly.hex.mobile.ABCDE12345"
+        XCTAssertEqual(AppGroupID.pick(from: [renamed], base: base) { $0 == renamed }, renamed)
+        XCTAssertEqual(AppGroupID.pick(from: [], base: base) { _ in false }, base, "the simulator has no profile")
+        let profile = Data("junk<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Entitlements</key><dict><key>com.apple.security.application-groups</key><array><string>\(renamed)</string></array></dict></dict></plist>junk".utf8)
+        XCTAssertEqual(AppGroupID.groups(inProfile: profile), [renamed])
+    }
+
+    // MARK: Journal
+
+    private func date(_ day: Int, _ hour: Int) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        return calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: 5))!
+    }
+
+    private var journal: VoiceJournal {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        return VoiceJournal(folder: folder, calendar: calendar)
+    }
+
+    func testEntriesAreKeptByLocalDayInTheOrderSpoken() {
+        let journal = journal
+        journal.append(JournalEntry(id: "a", at: date(3, 23), text: "昨天", raw: nil, provider: "soniox", steps: nil, audio: nil))
+        journal.append(JournalEntry(id: "b", at: date(4, 9), text: "早上 standup", raw: "嗯早上 standup", provider: "soniox", steps: ["polished"], audio: nil))
+        journal.append(JournalEntry(id: "c", at: date(4, 10), text: "第二条", raw: nil, provider: "openAI", steps: nil, audio: nil))
+        XCTAssertEqual(journal.days(), ["2026-12-04", "2026-12-03"])
+        XCTAssertEqual(journal.entries(on: "2026-12-04").map(\.id), ["b", "c"])
+        XCTAssertEqual(journal.text(on: "2026-12-04"), "[09:05] 早上 standup\n\n[10:05] 第二条")
+        XCTAssertTrue(journal.markdown(on: "2026-12-04").contains("> 嗯早上 standup"))
+    }
+
+    func testAnEntryCanBeRewrittenAndRemoved() {
+        let journal = journal
+        journal.append(JournalEntry(id: "a", at: date(4, 9), text: "one", raw: nil, provider: "soniox", steps: nil, audio: nil))
+        journal.append(JournalEntry(id: "b", at: date(4, 9), text: "two", raw: nil, provider: "soniox", steps: nil, audio: nil))
+        journal.update(id: "a", on: "2026-12-04") { $0.text = "ONE"; $0.raw = "one" }
+        XCTAssertEqual(journal.entries(on: "2026-12-04").map(\.text), ["ONE", "two"])
+        journal.remove(id: "a", on: "2026-12-04")
+        journal.remove(id: "b", on: "2026-12-04")
+        XCTAssertEqual(journal.days(), [], "an emptied day is gone")
+    }
+
+    func testTheWebhookPayloadHasTheDayItsTextAndEntries() throws {
+        let journal = journal
+        journal.append(JournalEntry(id: "a", at: date(4, 9), text: "hello", raw: nil, provider: "soniox", steps: nil, audio: "a.wav"))
+        let payload = try XCTUnwrap(journal.payload(on: "2026-12-04"))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: Any])
+        XCTAssertEqual(object["date"] as? String, "2026-12-04")
+        XCTAssertEqual(object["count"] as? Int, 1)
+        XCTAssertEqual(object["text"] as? String, "[09:05] hello")
+        let entries = try XCTUnwrap(object["entries"] as? [[String: Any]])
+        XCTAssertEqual(entries.first?["text"] as? String, "hello")
+        XCTAssertNil(entries.first?["audio"], "file names on the iPhone mean nothing to the webhook")
+    }
+
+    func testOnlyFinishedDaysNotYetSentInFullAreOwed() {
+        let journal = journal
+        journal.append(JournalEntry(id: "a", at: date(2, 9), text: "x", raw: nil, provider: "soniox", steps: nil, audio: nil))
+        journal.append(JournalEntry(id: "b", at: date(3, 9), text: "y", raw: nil, provider: "soniox", steps: nil, audio: nil))
+        journal.append(JournalEntry(id: "c", at: date(4, 9), text: "z", raw: nil, provider: "soniox", steps: nil, audio: nil))
+        XCTAssertEqual(journal.daysToPush(now: date(4, 12)), ["2026-12-02", "2026-12-03"], "today isn't finished")
+        journal.pushed = ["2026-12-02": 1]
+        XCTAssertEqual(journal.daysToPush(now: date(4, 12)), ["2026-12-03"])
+        journal.append(JournalEntry(id: "d", at: date(2, 22), text: "late", raw: nil, provider: "field", steps: nil, audio: nil))
+        XCTAssertEqual(journal.daysToPush(now: date(4, 12)), ["2026-12-02", "2026-12-03"], "a day that grew is sent again")
+    }
+
+    func testOldRecordingsAreDeletedAndTheirTextStays() throws {
+        let journal = journal
+        let recording = folder.appendingPathComponent("r.wav")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(count: 10).write(to: recording)
+        let old = try XCTUnwrap(journal.keepAudio(recording, id: "a", at: date(1, 9)))
+        _ = journal.keepAudio(recording, id: "b", at: date(4, 9))
+        journal.append(JournalEntry(id: "a", at: date(1, 9), text: "kept", raw: nil, provider: "soniox", steps: nil, audio: old))
+        journal.pruneAudio(olderThan: 2, now: date(4, 12))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: journal.audioFolder(for: "2026-12-01")!.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: journal.audioFolder(for: "2026-12-04")!.appendingPathComponent("b.wav").path))
+        XCTAssertEqual(journal.entries(on: "2026-12-01").map(\.text), ["kept"])
+    }
+}

@@ -100,6 +100,12 @@ struct ContentView: View {
             }
         }
         .task { keyboardSpeech.start { dictation.engine } }
+        // The journal's finished days go to the webhook whenever the app comes forward: iOS
+        // gives no set hour to send them at.
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await VoiceJournal().pushPending()
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background:

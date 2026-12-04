@@ -116,14 +116,12 @@ struct FullKeyboardSettings {
         self.defaults = defaults
     }
 
-    /// Settings › Keyboard: Full (true) or Dictation bar (false). The full keyboard (letters,
-    /// numbers, symbols, autocorrect and the Hex key) by default; the dictation bar (space,
-    /// delete, return and Dictate) only once it was chosen. Stored as
-    /// `experiments.fullKeyboard`, from when the full keyboard was an experiment: unset or
-    /// true is the full keyboard and false the dictation bar, so testers who never touched
-    /// the experiment get the full keyboard and those who turned it off keep the bar.
+    /// Settings › Keyboard: Full (true) or Dictation bar (false). The dictation bar (space,
+    /// delete, return and Dictate) by default, as this is a keyboard to speak into; the full
+    /// keyboard (letters, numbers, symbols, autocorrect and the Hex key) only once it was
+    /// chosen. Stored as `experiments.fullKeyboard`.
     var isEnabled: Bool {
-        get { defaults?.object(forKey: Key.fullKeyboard) as? Bool ?? true }
+        get { defaults?.object(forKey: Key.fullKeyboard) as? Bool ?? false }
         nonmutating set { defaults?.set(newValue, forKey: Key.fullKeyboard) }
     }
 

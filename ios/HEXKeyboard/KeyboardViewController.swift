@@ -1164,6 +1164,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         textDocumentProxy.insertText(insertion)
         lastInsertion = (resultID, insertion)
+        pushJournalIfDue()
         fullKeyboard?.didInsertDictation(insertion, before: context.before ?? "", after: context.after ?? "")
         typingLog?.dictation(
             source: source,
@@ -1179,6 +1180,17 @@ final class KeyboardViewController: UIInputViewController {
             bridge.recordSuccessfulDictation()
         }
         showTranslationNote(translationFailure)
+    }
+
+    /// Sends the journal's finished days to the webhook, at most once an hour from the
+    /// keyboard: the first dictation of a new day is what sends yesterday.
+    private static var lastJournalPush: TimeInterval = 0
+
+    private func pushJournalIfDue() {
+        let now = Date().timeIntervalSince1970
+        guard hasFullAccess, now - Self.lastJournalPush > 3600 else { return }
+        Self.lastJournalPush = now
+        Task.detached(priority: .utility) { await VoiceJournal().pushPending() }
     }
 
     // MARK: - Polish, Translate and Edit
