@@ -46,6 +46,68 @@ private struct CloudFieldRow: View {
     }
 }
 
+/// The model's name, with the service's own list to pick from: fetched once the address and
+/// key are in, and again when either changes.
+private struct CloudModelRow: View {
+    let prompt: String
+    let kind: OpenAIModels.Kind
+    let base: String
+    let key: String
+    @Binding var model: String
+    @State private var models: [String] = []
+    @State private var note: String?
+    @State private var loading = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                CloudFieldRow(title: String(localized: "Model"), prompt: prompt, text: $model)
+                if loading {
+                    ProgressView().controlSize(.small).padding(.trailing, 16)
+                } else if !models.isEmpty {
+                    Menu {
+                        Picker(String(localized: "Model"), selection: $model) {
+                            ForEach(models, id: \.self) { Text($0).tag($0) }
+                        }
+                    } label: {
+                        Label(String(localized: "Choose"), systemImage: "chevron.up.chevron.down")
+                            .font(.subheadline)
+                            .padding(.trailing, 16)
+                    }
+                }
+            }
+            if let note {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(HexTheme.textMuted)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+            }
+        }
+        .task(id: base + "\n" + key) {
+            models = []
+            note = nil
+            guard !key.isEmpty else { return }
+            // Still typing: wait for the address and key to settle.
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            loading = true
+            defer { loading = false }
+            do {
+                let found = try await OpenAIModels.list(base: base, key: key, kind: kind)
+                guard !Task.isCancelled else { return }
+                models = found
+                note = found.isEmpty
+                    ? String(localized: "The service lists no model of this kind by name. Type the model's name and run the check below.")
+                    : String(localized: "\(found.count) models found by name. The check below confirms the one you pick works.")
+            } catch {
+                guard !Task.isCancelled else { return }
+                note = String(localized: "Couldn't fetch the model list (\(error.localizedDescription)). Type the model's name.")
+            }
+        }
+    }
+}
+
 /// A multi-line prompt editor with a button back to the built-in text.
 private struct CloudPromptRow: View {
     let title: String
@@ -200,7 +262,13 @@ struct SpeechServiceSettingsPage: View {
                     SettingsDivider()
                     CloudFieldRow(title: String(localized: "API key"), secret: true, text: $speechKey)
                     SettingsDivider()
-                    CloudFieldRow(title: String(localized: "Model"), prompt: CloudSettings.defaultSpeechModel, text: $speechModel)
+                    CloudModelRow(
+                        prompt: CloudSettings.defaultSpeechModel,
+                        kind: .speech,
+                        base: speechURL.isEmpty ? CloudSettings.defaultSpeechURL : speechURL,
+                        key: speechKey,
+                        model: $speechModel
+                    )
                     SettingsDivider()
                     CloudFieldRow(title: String(localized: "Languages you speak (codes, most used first)"), prompt: CloudSettings.defaultLanguageHints, text: $hints)
                     SettingsDivider()
@@ -260,6 +328,7 @@ struct LanguageModelSettingsPage: View {
     @State private var url = CloudSettings().modelURL
     @State private var key = CloudSettings().modelKey
     @State private var model = CloudSettings().modelName
+    @State private var reasoning = CloudSettings().reasoning
     @State private var polishPrompts = Dictionary(uniqueKeysWithValues: LanguageModelSettingsPage.styles.map { ($0, CloudSettings().polishPrompt(for: $0) ?? "") })
     @State private var translator = CloudSettings().translationProvider
     @State private var translatePrompt = CloudSettings().translatePrompt
@@ -273,7 +342,28 @@ struct LanguageModelSettingsPage: View {
                 SettingsDivider()
                 CloudFieldRow(title: String(localized: "API key"), secret: true, text: $key)
                 SettingsDivider()
-                CloudFieldRow(title: String(localized: "Model"), prompt: "gpt-4o-mini", text: $model)
+                CloudModelRow(
+                    prompt: "gpt-4o-mini",
+                    kind: .language,
+                    base: url.isEmpty ? CloudSettings.defaultModelURL : url,
+                    key: key,
+                    model: $model
+                )
+                SettingsDivider()
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Thinking")
+                        .font(.footnote)
+                        .foregroundStyle(HexTheme.textMuted)
+                    SettingsSegments(items: ReasoningEffort.allCases, selected: reasoning, label: \.label) {
+                        reasoning = $0
+                        settings.reasoning = $0
+                    }
+                    Text("Cleanup is quickest with the least thinking. A model without this setting is asked again without it.")
+                        .font(.footnote)
+                        .foregroundStyle(HexTheme.textMuted)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
             }
             SettingsCard {
                 CloudCheckRow(title: String(localized: "Try Polish on a sample")) {
@@ -584,5 +674,17 @@ enum CloudChecks {
     static func transcription() async throws -> String {
         _ = try await OpenAITranscription.transcribe(file: silence(), configuration: .init(settings: CloudSettings(), terms: []))
         return String(localized: "Connected: the service accepted the recording")
+    }
+}
+
+extension ReasoningEffort {
+    var label: String {
+        switch self {
+        case .automatic: String(localized: "Default")
+        case .minimal: String(localized: "Minimal")
+        case .low: String(localized: "Low")
+        case .medium: String(localized: "Medium")
+        case .high: String(localized: "High")
+        }
     }
 }

@@ -131,6 +131,24 @@ final class CloudTests: XCTestCase {
         XCTAssertFalse(settings.polishes(.polished), "no model: the iPhone's own formatting")
     }
 
+    // MARK: Models
+
+    func testAServicesModelsAreSortedByWhatTheyTake() throws {
+        let reply = Data(#"{"data":[{"id":"gpt-4o-mini"},{"id":"whisper-1"},{"id":"text-embedding-3-small"},{"id":"FunAudioLLM/SenseVoiceSmall"},{"id":"gpt-4o-transcribe"},{"id":"tts-1"},{"id":"deepseek-chat"}]}"#.utf8)
+        let ids = try OpenAIModels.ids(reply)
+        XCTAssertEqual(ids.filter { OpenAIModels.kind(of: $0) == .speech }, ["FunAudioLLM/SenseVoiceSmall", "gpt-4o-transcribe", "whisper-1"])
+        XCTAssertEqual(ids.filter { OpenAIModels.kind(of: $0) == .language }, ["deepseek-chat", "gpt-4o-mini"])
+        XCTAssertEqual(try OpenAIModels.ids(Data(#"{"models":[{"name":"models/gemini-2.5-flash"}]}"#.utf8)), ["gemini-2.5-flash"])
+        XCTAssertThrowsError(try OpenAIModels.ids(Data(#"{"error":"no"}"#.utf8)))
+    }
+
+    func testReasoningEffortIsSentOnlyWhenChosen() {
+        let plain = LanguageModelClient.body(model: "m", system: "s", text: "t")
+        XCTAssertNil(plain["reasoning_effort"])
+        let low = LanguageModelClient.body(model: "m", system: "s", text: "t", reasoning: .low)
+        XCTAssertEqual(low["reasoning_effort"] as? String, "low")
+    }
+
     // MARK: Clipboard
 
     func testTheClipboardKeepsPinnedItemsAndBoundsTheRest() throws {

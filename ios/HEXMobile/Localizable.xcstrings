@@ -7486,6 +7486,106 @@
           }
         }
       }
+    },
+    "Choose" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择"
+          }
+        }
+      }
+    },
+    "Thinking" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "思考档位"
+          }
+        }
+      }
+    },
+    "Default" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认"
+          }
+        }
+      }
+    },
+    "Minimal" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最少"
+          }
+        }
+      }
+    },
+    "Low" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低"
+          }
+        }
+      }
+    },
+    "High" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高"
+          }
+        }
+      }
+    },
+    "Cleanup is quickest with the least thinking. A model without this setting is asked again without it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整理文字时思考越少越快。模型不支持这个设置时，会自动去掉它再请求一次。"
+          }
+        }
+      }
+    },
+    "The service lists no model of this kind by name. Type the model's name and run the check below." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按名字没有在列表里找到这一类模型。请手动填写模型名，再用下面的测试确认。"
+          }
+        }
+      }
+    },
+    "%lld models found by name. The check below confirms the one you pick works." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按名字找到 %lld 个模型。选好后用下面的测试确认它确实能用。"
+          }
+        }
+      }
+    },
+    "Couldn't fetch the model list (%@). Type the model's name." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拉取模型列表失败（%@）。请手动填写模型名。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

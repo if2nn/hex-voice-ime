@@ -54,6 +54,7 @@ nonisolated struct CloudSettings: @unchecked Sendable {
         static let modelURL = "cloud.llm.url"
         static let modelKey = "cloud.llm.key"
         static let modelName = "cloud.llm.model"
+        static let reasoning = "cloud.llm.reasoning"
         static let polishPrompt = "cloud.llm.polishPrompt"
         static let translatePrompt = "cloud.llm.translatePrompt"
         static let translationProvider = "cloud.translation.provider"
@@ -186,6 +187,12 @@ nonisolated struct CloudSettings: @unchecked Sendable {
     func setPolishPrompt(_ prompt: String, for style: DictationStyle) {
         guard let builtIn = CloudPrompts.polish(for: style) else { return }
         set(prompt == builtIn ? "" : prompt, Key.polishPrompt + "." + style.rawValue)
+    }
+
+    /// How hard the model thinks, as `reasoning_effort`; `.automatic` sends nothing.
+    var reasoning: ReasoningEffort {
+        get { ReasoningEffort(rawValue: string(Key.reasoning)) ?? .automatic }
+        nonmutating set { set(newValue == .automatic ? "" : newValue.rawValue, Key.reasoning) }
     }
 
     /// The dictation bar's punctuation keys, the first ones shown first: Chinese and English

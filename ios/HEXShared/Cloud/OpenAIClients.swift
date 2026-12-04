@@ -128,17 +128,25 @@ nonisolated enum LanguageModelClient {
         var baseURL: String
         var key: String
         var model: String
+        var reasoning: ReasoningEffort
 
         init(settings: CloudSettings = CloudSettings()) {
             baseURL = settings.modelURL
             key = settings.modelKey
             model = settings.modelName
+            reasoning = settings.reasoning
         }
     }
 
     /// Temperature 0: these are transforms of the text, and a warmer model drifts into
     /// translating or answering it. `temperature` is left out for a model that refuses it.
-    static func body(model: String, system: String, text: String, temperature: Bool = true) -> [String: Any] {
+    static func body(
+        model: String,
+        system: String,
+        text: String,
+        temperature: Bool = true,
+        reasoning: ReasoningEffort = .automatic
+    ) -> [String: Any] {
         var body: [String: Any] = [
             "model": model,
             "temperature": 0,
@@ -149,6 +157,7 @@ nonisolated enum LanguageModelClient {
             ],
         ]
         if !temperature { body["temperature"] = nil }
+        if reasoning != .automatic { body["reasoning_effort"] = reasoning.rawValue }
         return body
     }
 
@@ -181,18 +190,28 @@ nonisolated enum LanguageModelClient {
         }
         var request = OpenAIEndpoint.request(endpoint, key: configuration.key, timeout: 45)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(
-            withJSONObject: body(model: configuration.model, system: system, text: text)
-        )
-        var (data, response) = try await OpenAIEndpoint.session.data(for: request)
-        var status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        // Some models take only their default temperature and say so with a 400.
-        if status == 400, String(data: data.prefix(2000), encoding: .utf8)?.contains("temperature") == true {
-            request.httpBody = try JSONSerialization.data(
-                withJSONObject: body(model: configuration.model, system: system, text: text, temperature: false)
-            )
-            (data, response) = try await OpenAIEndpoint.session.data(for: request)
+        // A model that refuses a setting says so with a 400 naming it: some take only their
+        // default temperature, and many have no reasoning effort (or not this level).
+        var temperature = true
+        var reasoning = configuration.reasoning
+        var data = Data()
+        var status = 0
+        for _ in 0..<3 {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body(
+                model: configuration.model, system: system, text: text, temperature: temperature, reasoning: reasoning
+            ))
+            let (reply, response) = try await OpenAIEndpoint.session.data(for: request)
+            data = reply
             status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 400 || status == 422 else { break }
+            let complaint = String(data: data.prefix(2000), encoding: .utf8)?.lowercased() ?? ""
+            if reasoning != .automatic, complaint.contains("reasoning") || complaint.contains("thinking") {
+                reasoning = .automatic
+            } else if temperature, complaint.contains("temperature") {
+                temperature = false
+            } else {
+                break
+            }
         }
         guard (200..<300).contains(status) else { throw CloudError.http(status, body: data) }
         return CloudPrompts.unwrapped(try parse(data))
@@ -226,5 +245,64 @@ nonisolated enum LanguageModelClient {
         let name = Locale(identifier: "en").localizedString(forIdentifier: target) ?? target
         let system = settings.translatePrompt.replacingOccurrences(of: "{target_language}", with: "\(name) (\(target))")
         return try await complete(system: system, text: text, configuration: Configuration(settings: settings))
+    }
+}
+
+/// How hard a reasoning model thinks before it answers: OpenAI's `reasoning_effort`, which
+/// other OpenAI-compatible services take too. Text cleanup rarely needs more than the least.
+nonisolated enum ReasoningEffort: String, CaseIterable, Identifiable, Sendable {
+    case automatic
+    case minimal
+    case low
+    case medium
+    case high
+
+    var id: String { rawValue }
+}
+
+/// The models a service lists at `GET /models`, sorted into what each is for.
+nonisolated enum OpenAIModels {
+    enum Kind: Sendable {
+        /// Takes a recording at `/audio/transcriptions`.
+        case speech
+        /// Takes text at `/chat/completions`.
+        case language
+        /// Neither: embeddings, images, speech synthesis, moderation, reranking.
+        case other
+    }
+
+    /// A model's kind, from its name: `/models` says nothing about what a model takes, so the
+    /// page's check (a real request) is what confirms it.
+    static func kind(of id: String) -> Kind {
+        let name = id.lowercased()
+        let speech = ["whisper", "transcribe", "asr", "sensevoice", "paraformer", "speech-to-text", "stt", "telespeech", "voxtral"]
+        if speech.contains(where: name.contains) { return .speech }
+        let other = ["embed", "bge-", "rerank", "tts", "dall-e", "image", "moderation", "sora", "veo", "flux",
+                     "stable-diffusion", "kolors", "cosyvoice", "fish-speech", "realtime", "audio-preview", "guard"]
+        if other.contains(where: name.contains) { return .other }
+        return .language
+    }
+
+    static func ids(_ data: Data) throws -> [String] {
+        let object = try JSONSerialization.jsonObject(with: data)
+        let rows = (object as? [String: Any]).flatMap { ($0["data"] ?? $0["models"]) as? [[String: Any]] }
+            ?? (object as? [[String: Any]])
+        guard let rows else { throw CloudError("The service's model list isn't one this app reads") }
+        let ids = rows.compactMap { ($0["id"] ?? $0["name"]) as? String }
+            .map { $0.hasPrefix("models/") ? String($0.dropFirst(7)) : $0 }
+        return Array(Set(ids)).sorted()
+    }
+
+    /// The service's models of `kind`.
+    static func list(base: String, key: String, kind: Kind) async throws -> [String] {
+        guard let endpoint = OpenAIEndpoint.url(base: base, path: "/models") else {
+            throw CloudError("Address isn't a URL")
+        }
+        var request = OpenAIEndpoint.request(endpoint, key: key, timeout: 20)
+        request.httpMethod = "GET"
+        let (data, response) = try await OpenAIEndpoint.session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw CloudError.http(status, body: data) }
+        return try ids(data).filter { Self.kind(of: $0) == kind }
     }
 }
