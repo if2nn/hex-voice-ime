@@ -40,6 +40,7 @@ final class MeetingRecorder {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var activityID: String?
     @ObservationIgnored private var reconnects = 0
+    @ObservationIgnored private var tone: Task<Void, Never>?
 
     var isActive: Bool { phase == .recording || phase == .paused }
     var text: String { [settled, tentative].filter { !$0.isEmpty }.joined(separator: " ") }
@@ -141,6 +142,27 @@ final class MeetingRecorder {
     // MARK: Microphone
 
     private func openMicrophone() throws {
+        #if DEBUG
+        // UI tests on a machine with no audio input: a quiet tone stands in for the microphone.
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing-meeting-tone") {
+            let writer = self.writer
+            tone = Task { @MainActor [weak self] in
+                var phase = 0.0
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    var samples = [Int16](repeating: 0, count: 1_600)
+                    for index in samples.indices {
+                        samples[index] = Int16(2_000 * sin(phase))
+                        phase += 2 * .pi * 440 / SessionAudio.sampleRate
+                    }
+                    let data = samples.withUnsafeBufferPointer { Data(buffer: $0) }
+                    writer?.append(data)
+                    self?.stream?.append(data)
+                }
+            }
+            return
+        }
+        #endif
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothHFP, .defaultToSpeaker, .mixWithOthers])
         try session.setActive(true)
@@ -183,6 +205,8 @@ final class MeetingRecorder {
     }
 
     private func closeMicrophone() {
+        tone?.cancel()
+        tone = nil
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
         engine = nil

@@ -9,6 +9,9 @@ struct NineKeyView: View {
     var returnTitle: String
     /// Send, search, go: the return key is blue, as on the bar.
     var returnIsAction = false
+    /// Holding return where it sends: the other of send and new line. Nil where there is none.
+    var onReturnHeld: (() -> Void)?
+    @State private var returnHeld = false
     var onFeedback: () -> Void
     var onReturn: () -> Void
     var onDictate: () -> Void
@@ -72,6 +75,8 @@ struct NineKeyView: View {
                     }
                     .frame(height: row)
                     Button {
+                        // The lift after a long press isn't a second return.
+                        if returnHeld { returnHeld = false; return }
                         onFeedback()
                         if model.isComposing { model.enterLetters() } else { onReturn() }
                     } label: {
@@ -79,6 +84,12 @@ struct NineKeyView: View {
                                 ink: returnIsAction && !model.isComposing ? .white : nil)
                     }
                     .buttonStyle(NineKeyPress())
+                    .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                        guard !model.isComposing, let onReturnHeld else { return }
+                        returnHeld = true
+                        onFeedback()
+                        onReturnHeld()
+                    })
                     .frame(maxHeight: .infinity)
                     .accessibilityLabel(model.isComposing ? "确认" : returnTitle)
                 }
