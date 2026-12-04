@@ -207,29 +207,6 @@ struct ContentView: View {
         .sheet(item: $whatsNew) { release in
             WhatsNewSheet(release: release)
         }
-        // A moment after Home comes to the front, so a link that opened Hex (the keyboard, a
-        // words file) has arrived first; then only over Home itself, with nothing being dictated.
-        .task(id: scenePhase) {
-            guard scenePhase == .active, WhatsNew.dueAtLaunch != nil, !WhatsNew.shownThisLaunch else { return }
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, let release = WhatsNew.shows(WhatsNew.dueAtLaunch, at: whatsNewMoment) else { return }
-            showWhatsNew(release)
-        }
-        // Gently invoke Apple's native StoreKit review sheet only in the container app,
-        // after setup is complete and >= 10 successful dictations, yielding to What's new.
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            try? await Task.sleep(for: .milliseconds(1500))
-            guard !Task.isCancelled else { return }
-            let version = ReviewPrompt.currentAppVersion
-            guard ReviewPrompt.shouldPrompt(
-                dictationCount: dictation.keyboardBridge.successfulDictationCount,
-                currentVersion: version,
-                at: reviewPromptMoment
-            ) else { return }
-            ReviewPrompt.recordPrompted(version: version)
-            requestReview()
-        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 setupMonitor.refresh()
@@ -412,63 +389,9 @@ struct ContentView: View {
                     SettingsLinkLabel(title: String(localized: "Run setup again"), icon: "arrow.counterclockwise")
                 }
                 .buttonStyle(.plain)
-
-                if let release = WhatsNew.current {
-                    SettingsDivider(leading: 50)
-
-                    Button {
-                        showWhatsNew(release)
-                    } label: {
-                        SettingsLinkLabel(title: String(localized: "What's new"), icon: "newspaper")
-                    }
-                    .buttonStyle(.plain)
-                }
             }
 
-            // The privacy policy link App Review 5.1.1(i) asks for, with support and the
-            // licence notices.
             SettingsCard {
-                Button {
-                    SafariSheet.present(HexLinks.privacyPolicy)
-                } label: {
-                    SettingsLinkLabel(title: String(localized: "Privacy policy"), icon: "hand.raised", trailingIcon: "arrow.up.right")
-                }
-                .buttonStyle(.plain)
-
-                SettingsDivider(leading: 50)
-
-                Button {
-                    SafariSheet.present(HexLinks.support)
-                } label: {
-                    SettingsLinkLabel(title: String(localized: "Support"), icon: "questionmark.circle", trailingIcon: "arrow.up.right")
-                }
-                .buttonStyle(.plain)
-
-                // Absent in a build without a report key (FeedbackRow).
-                FeedbackRow(screen: "Home", dictation: dictation, divider: true)
-
-                SettingsDivider(leading: 50)
-
-                Button {
-                    openURL(HexLinks.appStoreReview)
-                } label: {
-                    SettingsLinkLabel(title: String(localized: "Rate Hex on the App Store"), icon: "star", trailingIcon: "arrow.up.right")
-                }
-                .buttonStyle(.plain)
-
-                SettingsDivider(leading: 50)
-
-                // Desktop Hex, beside the App Store row, so iPhone users find the Mac,
-                // Windows and Linux app and its Meetings.
-                Button {
-                    openURL(HexLinks.site)
-                } label: {
-                    SettingsLinkLabel(title: String(localized: "Hex for Mac, Windows & Linux"), icon: "desktopcomputer", trailingIcon: "arrow.up.right")
-                }
-                .buttonStyle(.plain)
-
-                SettingsDivider(leading: 50)
-
                 Button {
                     showAcknowledgements = true
                 } label: {

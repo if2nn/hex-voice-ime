@@ -210,36 +210,64 @@ private struct TopBarChipButtonStyle: ButtonStyle {
     }
 }
 
+/// The dictation bar's delete key. Held, it repeats; swiped up `clearDistance` and let go, it
+/// clears the whole field (the key turns red while that is armed, and sliding back down
+/// disarms it); for a few seconds after a clear a tap puts the text back.
 private struct RepeatDeleteKey: View {
+    static let clearDistance: CGFloat = 36
+
     let palette: KeyboardChromePalette
     var glyphOpacity: Double = 1
+    var offersUndo = false
+    var onClearAll: () -> Void = {}
+    var onUndo: () -> Void = {}
     let onDelete: () -> Void
     @State private var isPressing = false
+    @State private var clearArmed = false
+    @State private var undoing = false
     @State private var repeatTask: Task<Void, Never>?
 
+    private var symbol: String {
+        if clearArmed { return "trash" }
+        return offersUndo ? "arrow.uturn.backward" : "delete.left"
+    }
+
     var body: some View {
-        Image(systemName: "delete.left")
+        Image(systemName: symbol)
             .font(.system(size: 15, weight: .medium))
-            .foregroundStyle(palette.textBase)
+            .foregroundStyle(clearArmed ? Color.white : palette.textBase)
             .opacity(glyphOpacity)
             .frame(width: 44, height: 42)
             .background(
-                isPressing ? palette.keyPressedFill : palette.keyFill,
+                clearArmed ? Color.red : (isPressing ? palette.keyPressedFill : palette.keyFill),
                 in: RoundedRectangle(cornerRadius: HexTheme.controlRadius, style: .continuous)
             )
             .shadow(color: palette.keyShadow, radius: 0.5, x: 0, y: 1)
             .contentShape(RoundedRectangle(cornerRadius: HexTheme.controlRadius, style: .continuous))
             .gesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
-                        guard !isPressing else { return }
-                        isPressing = true
-                        onDelete()
-                        repeatTask = Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(360))
-                            while !Task.isCancelled {
-                                onDelete()
-                                try? await Task.sleep(for: .milliseconds(75))
+                    .onChanged { value in
+                        if !isPressing {
+                            isPressing = true
+                            undoing = offersUndo
+                            guard !undoing else { return }
+                            onDelete()
+                            repeatTask = Task { @MainActor in
+                                try? await Task.sleep(for: .milliseconds(360))
+                                while !Task.isCancelled {
+                                    onDelete()
+                                    try? await Task.sleep(for: .milliseconds(75))
+                                }
+                            }
+                        }
+                        guard !undoing else { return }
+                        let armed = -value.translation.height >= Self.clearDistance
+                        if armed != clearArmed {
+                            clearArmed = armed
+                            // Armed: nothing more goes a character at a time.
+                            if armed {
+                                repeatTask?.cancel()
+                                repeatTask = nil
                             }
                         }
                     }
@@ -247,9 +275,17 @@ private struct RepeatDeleteKey: View {
                         isPressing = false
                         repeatTask?.cancel()
                         repeatTask = nil
+                        if undoing {
+                            onUndo()
+                        } else if clearArmed {
+                            onClearAll()
+                        }
+                        clearArmed = false
+                        undoing = false
                     }
             )
-            .accessibilityLabel("Delete")
+            .accessibilityLabel(offersUndo ? "Undo clear" : "Delete")
+            .accessibilityAction(named: "Clear all") { onClearAll() }
     }
 }
 
@@ -1464,7 +1500,6 @@ struct KeyboardSurfaceView: View {
 
     /// The bar's punctuation keys, the commonest first: as many as leave the space bar
     /// `minSpaceWidth` (five on a 402 pt iPhone, three on the SE beside its globe).
-    private static let punctuation = [",", ".", "?", "!", "'", "\"", "@", "#"]
     private static let punctuationKeyWidth: CGFloat = 30
     private static let minSpaceWidth: CGFloat = 60
     private static let keyHeight: CGFloat = 42
@@ -1474,7 +1509,10 @@ struct KeyboardSurfaceView: View {
 
     private var utilityRow: some View {
         ViewThatFits(in: .horizontal) {
+            utilityKeys(punctuation: 12)
+            utilityKeys(punctuation: 10)
             utilityKeys(punctuation: 8)
+            utilityKeys(punctuation: 7)
             utilityKeys(punctuation: 6)
             utilityKeys(punctuation: 5)
             utilityKeys(punctuation: 4)
@@ -1513,7 +1551,7 @@ struct KeyboardSurfaceView: View {
                 .accessibilityLabel("Emoji")
             }
 
-            ForEach(Self.punctuation.prefix(count), id: \.self) { mark in
+            ForEach(model.barPunctuation.prefix(count), id: \.self) { mark in
                 Button {
                     model.onKeyFeedback?()
                     model.onInsertText?(mark)
@@ -1538,7 +1576,19 @@ struct KeyboardSurfaceView: View {
                 onStep: { model.onSelectionStep?() }
             )
 
-            RepeatDeleteKey(palette: p, glyphOpacity: glyphOpacity) {
+            RepeatDeleteKey(
+                palette: p,
+                glyphOpacity: glyphOpacity,
+                offersUndo: model.offersUndoClear,
+                onClearAll: {
+                    model.onSelectionStep?()
+                    model.onClearAll?()
+                },
+                onUndo: {
+                    model.onKeyFeedback?()
+                    model.onUndoClear?()
+                }
+            ) {
                 model.onKeyFeedback?()
                 model.onDelete?()
             }

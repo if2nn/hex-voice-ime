@@ -321,6 +321,15 @@ struct KeyboardSettingsPage: View {
                 }
             }
 
+            SettingsSectionHeader(title: "Dictation bar")
+            SettingsCard {
+                BarPunctuationRow()
+            }
+            Text("Swipe up on the delete key to clear the whole field; tap it again within a few seconds to undo.")
+                .font(.footnote)
+                .foregroundStyle(HexTheme.textMuted)
+                .padding(.horizontal, 4)
+
             SettingsSectionHeader(title: "Emoji")
 
             SettingsCard {
@@ -384,6 +393,39 @@ struct KeyboardSettingsPage: View {
         .onAppear {
             emojiHistoryEmpty = EmojiUsageStore().isEmpty
             revision += 1
+        }
+    }
+}
+
+/// The dictation bar's punctuation keys: type the marks in the order you want them.
+private struct BarPunctuationRow: View {
+    @State private var text = CloudSettings().barPunctuation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Punctuation keys")
+                .font(.footnote)
+                .foregroundStyle(HexTheme.textMuted)
+            HStack(spacing: 8) {
+                TextField(CloudSettings.defaultBarPunctuation, text: $text)
+                    .font(.system(size: 19))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                if text != CloudSettings.defaultBarPunctuation {
+                    Button(String(localized: "Reset")) { text = CloudSettings.defaultBarPunctuation }
+                        .font(.footnote)
+                }
+            }
+            Text("The first ones show first; as many as fit beside the space bar.")
+                .font(.footnote)
+                .foregroundStyle(HexTheme.textMuted)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .onChange(of: text) { _, value in
+            let keys = CloudSettings.punctuationKeys(value).joined()
+            if keys != value { text = keys }
+            CloudSettings().barPunctuation = keys
         }
     }
 }

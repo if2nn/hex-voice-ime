@@ -315,6 +315,10 @@ final class KeyboardViewModel: ObservableObject {
     @Published var translationTargetChoices: [String] = []
     /// The dictation bar's emoji key: Settings › Keyboard › Emoji, in a field that takes emoji.
     @Published var showsEmojiKey = true
+    /// The bar's punctuation keys, yours from Settings › Keyboard.
+    @Published var barPunctuation = CloudSettings.punctuationKeys(CloudSettings.defaultBarPunctuation)
+    /// A swipe up on delete just cleared the field: the key undoes it for a few seconds.
+    @Published var offersUndoClear = false
     /// A finished dictation the keyboard didn't insert by itself (it missed its moment, or
     /// the keyboard came back in another field): the full keyboard's strip and the dictation
     /// bar's top row offer Paste dictation, which calls `onPasteDictation`.
@@ -367,6 +371,10 @@ final class KeyboardViewModel: ObservableObject {
     /// The dictation bar's emoji key: the full keyboard's emoji panel opens in its place.
     var onEmojiTap: (() -> Void)?
     var onDelete: (() -> Void)?
+    /// The delete key swiped up: everything in the field goes.
+    var onClearAll: (() -> Void)?
+    /// The delete key tapped while it offers Undo, after a clear.
+    var onUndoClear: (() -> Void)?
     var onReturn: (() -> Void)?
     var onOpenURL: ((URL) -> Void)?
     /// The translation note's ✕.

@@ -133,6 +133,15 @@ final class CloudTests: XCTestCase {
 
     // MARK: Settings
 
+    func testTheBarsPunctuationIsYoursOneKeyAMark() {
+        let settings = CloudSettings(defaults: defaults)
+        XCTAssertEqual(settings.barPunctuationKeys.prefix(3), ["，", "。", "？"])
+        settings.barPunctuation = "。 。，~"
+        XCTAssertEqual(settings.barPunctuationKeys, ["。", "，", "~"], "no spaces, no repeats")
+        settings.barPunctuation = "  "
+        XCTAssertEqual(settings.barPunctuationKeys.first, "，", "none of your own: the built-in ones")
+    }
+
     func testACloudServiceWithoutItsKeyFallsBackToTheIPhone() {
         let settings = CloudSettings(defaults: defaults)
         settings.speechProvider = .soniox

@@ -58,6 +58,7 @@ nonisolated struct CloudSettings: @unchecked Sendable {
         static let translatePrompt = "cloud.llm.translatePrompt"
         static let translationProvider = "cloud.translation.provider"
         static let webhookURL = "cloud.webhook.url"
+        static let barPunctuation = "bar.punctuation"
         static let webhookHeader = "cloud.webhook.authorization"
         static let webhookAuto = "cloud.webhook.auto"
         static let keepsAudio = "cloud.journal.keepsAudio"
@@ -185,6 +186,28 @@ nonisolated struct CloudSettings: @unchecked Sendable {
     func setPolishPrompt(_ prompt: String, for style: DictationStyle) {
         guard let builtIn = CloudPrompts.polish(for: style) else { return }
         set(prompt == builtIn ? "" : prompt, Key.polishPrompt + "." + style.rawValue)
+    }
+
+    /// The dictation bar's punctuation keys, the first ones shown first: Chinese and English
+    /// marks until you set your own.
+    static let defaultBarPunctuation = "，。？！、：,.?!@"
+    static let barPunctuationLimit = 12
+
+    /// One key per character, spaces and repeats dropped.
+    static func punctuationKeys(_ text: String) -> [String] {
+        var seen = Set<Character>()
+        return text.filter { !$0.isWhitespace && seen.insert($0).inserted }
+            .prefix(barPunctuationLimit).map { String($0) }
+    }
+
+    var barPunctuation: String {
+        get { string(Key.barPunctuation, default: Self.defaultBarPunctuation) }
+        nonmutating set { set(newValue == Self.defaultBarPunctuation ? "" : newValue, Key.barPunctuation) }
+    }
+
+    var barPunctuationKeys: [String] {
+        let keys = Self.punctuationKeys(barPunctuation)
+        return keys.isEmpty ? Self.punctuationKeys(Self.defaultBarPunctuation) : keys
     }
 
     /// The model cleans up each dictation in `style` before it is inserted.

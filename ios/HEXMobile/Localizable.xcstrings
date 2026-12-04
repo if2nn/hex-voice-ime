@@ -7356,6 +7356,46 @@
           }
         }
       }
+    },
+    "Punctuation keys" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标点键"
+          }
+        }
+      }
+    },
+    "Reset" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复默认"
+          }
+        }
+      }
+    },
+    "The first ones show first; as many as fit beside the space bar." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "排在前面的先显示，空格键旁边放得下几个就显示几个。"
+          }
+        }
+      }
+    },
+    "Swipe up on the delete key to clear the whole field; tap it again within a few seconds to undo." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在删除键上向上滑可清空整个输入框；几秒内再点一下删除键可撤销。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

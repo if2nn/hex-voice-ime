@@ -82,6 +82,10 @@ final class KeyboardViewController: UIInputViewController {
         KeyboardSwitchGuessStore().hostLeft(at: Date().timeIntervalSince1970)
     }
     /// The dictation bar's key haptic; the full keyboard has its own generator.
+    private var clearTask: Task<Void, Never>?
+    private var undoClearExpiry: Task<Void, Never>?
+    /// What the last clear removed, while the delete key offers Undo.
+    private var clearedText: String?
     private lazy var barHaptics = UIImpactFeedbackGenerator(style: FullKeyboardView.keyTickStyle(hapticStrength))
     private var barCoreHaptics: CoreHapticsKeyTickDriver?
     /// Settings › Labs › Steadier key haptics as of the last bridge sync.
@@ -783,6 +787,8 @@ final class KeyboardViewController: UIInputViewController {
             ])
             self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
         }
+        viewModel.onClearAll = { [weak self] in self?.clearField() }
+        viewModel.onUndoClear = { [weak self] in self?.undoClear() }
         viewModel.onInsertText = { [weak self] text in
             self?.typingLog?.edit("insert", [
                 TypingLogField("inserted", .string(text)),
@@ -1189,6 +1195,65 @@ final class KeyboardViewController: UIInputViewController {
         Task.detached(priority: .utility) { await VoiceJournal().pushPending() }
     }
 
+    // MARK: - Clear all
+
+    /// How long the delete key offers Undo after a clear.
+    private static let undoClearSeconds: Double = 6
+    /// A field's text reaches the keyboard a stretch at a time; this many stretches is a very
+    /// long document, and where a field that never reads empty stops.
+    private static let clearPasses = 400
+
+    /// Deletes everything in the field: to the end first, then back to the start, a stretch
+    /// of what iOS shows the keyboard at a time. What went is kept for Undo.
+    private func clearField() {
+        clearTask?.cancel()
+        undoClearExpiry?.cancel()
+        clearTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let proxy = self.textDocumentProxy
+            // The cursor to the end, so what follows it goes too.
+            for _ in 0..<Self.clearPasses {
+                guard !Task.isCancelled, let after = proxy.documentContextAfterInput, !after.isEmpty else { break }
+                proxy.adjustTextPosition(byCharacterOffset: after.utf16.count)
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            var removed = ""
+            var emptyReads = 0
+            for _ in 0..<Self.clearPasses {
+                guard !Task.isCancelled else { break }
+                guard let before = proxy.documentContextBeforeInput, !before.isEmpty else {
+                    // The field answers late: empty twice in a row is empty.
+                    emptyReads += 1
+                    if emptyReads >= 2 { break }
+                    try? await Task.sleep(for: .milliseconds(40))
+                    continue
+                }
+                emptyReads = 0
+                removed = before + removed
+                for _ in before { proxy.deleteBackward() }
+                try? await Task.sleep(for: .milliseconds(30))
+            }
+            guard !removed.isEmpty else { return }
+            self.typingLog?.edit("clear", [TypingLogField("deletedCount", .int(removed.count)), TypingLogField("src", .string("bar"))])
+            self.clearedText = removed
+            self.viewModel.offersUndoClear = true
+            self.undoClearExpiry = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(Self.undoClearSeconds))
+                guard !Task.isCancelled else { return }
+                self?.clearedText = nil
+                self?.viewModel.offersUndoClear = false
+            }
+        }
+    }
+
+    private func undoClear() {
+        undoClearExpiry?.cancel()
+        viewModel.offersUndoClear = false
+        guard let text = clearedText else { return }
+        clearedText = nil
+        textDocumentProxy.insertText(text)
+    }
+
     // MARK: - Polish, Translate and Edit
 
     /// What the language model works on: the dictation just inserted while the field still
@@ -1526,6 +1591,10 @@ final class KeyboardViewController: UIInputViewController {
         )
         if viewModel.returnKeyEnabled != returnOn {
             viewModel.returnKeyEnabled = returnOn
+        }
+        let punctuation = CloudSettings().barPunctuationKeys
+        if viewModel.barPunctuation != punctuation {
+            viewModel.barPunctuation = punctuation
         }
         // As the full keyboard's emoji key: fields that take any text.
         let takesEmoji: Bool = {

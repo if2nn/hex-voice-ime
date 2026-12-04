@@ -58,14 +58,6 @@ struct ExperimentsSettingsPage: View {
             languagesSection
             layoutSection
             typingSection
-
-            // Testers tell the team how an experiment went (absent without a report key).
-            if Feedback.isAvailable {
-                SettingsCard {
-                    FeedbackRow(screen: "Settings › Labs", dictation: DictationController.shared)
-                }
-                .padding(.top, 8)
-            }
         }
         .animation(HexMotion.settleAnimation(reduceMotion: reduceMotion), value: adaptiveTouchOn)
         .animation(HexMotion.settleAnimation(reduceMotion: reduceMotion), value: keyboardThemesOn)
