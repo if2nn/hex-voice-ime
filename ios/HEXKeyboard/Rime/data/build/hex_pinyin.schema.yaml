@@ -1,0 +1,95 @@
+__build_info:
+  rime_version: 1.18.0
+  timestamps:
+    default: 1796396701
+    default.custom: 0
+    hex_algebra: 1796396701
+    hex_algebra.custom: 0
+    hex_pinyin.custom: 0
+    hex_pinyin.schema: 1796396701
+editor:
+  bindings:
+    BackSpace: revert
+    Escape: cancel
+    Return: commit_raw_input
+    space: confirm
+engine:
+  filters:
+    - uniquifier
+  processors:
+    - speller
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - abc_segmentor
+    - fallback_segmentor
+  translators:
+    - script_translator
+    - "table_translator@english"
+english:
+  comment_format:
+    - "xform/.*//"
+  dictionary: wanxiang_english
+  enable_completion: true
+  enable_sentence: false
+  enable_user_dict: false
+  initial_quality: 2.1
+  prism: hex_en
+grammar:
+  collocation_max_length: 4
+  collocation_min_length: 2
+  collocation_penalty: "-14"
+  language: "hex-zh-hans"
+  non_collocation_penalty: "-6"
+  rear_penalty: "-18"
+  weak_collocation_penalty: "-100"
+menu:
+  page_size: 9
+schema:
+  dependencies:
+    - hex_en
+  name: "中文全拼"
+  schema_id: hex_pinyin
+  version: 1
+speller:
+  algebra:
+    - "xform/m̀/me/"
+    - "xform/ḿ/me/"
+    - "xlit/āáǎàōóǒòēéěèīíǐìūúǔùǖǘǚǜüńňǹ/aaaaooooeeeeiiiiuuuuvvvvvnnn/"
+    - "derive/^ng$/eng/"
+    - "xform/^n$/en/"
+    - "derive/^([nl])ve$/$1ue/"
+    - "derive/^([jqxy])u/$1v/"
+    - "derive/un$/uen/"
+    - "derive/ui$/uei/"
+    - "derive/iu$/iou/"
+    - "derive/([aeiou])ng$/$1gn/"
+    - "derive/([dtngkhrzcs])o(u|ng)$/$1o/"
+    - "derive/ong$/on/"
+    - "derive/ao$/oa/"
+    - "derive/([iu])a(o|ng?)$/a$1$2/"
+    - "abbrev/^([a-z]).+$/$1/"
+    - "abbrev/^([zcs]h).+$/$1/"
+  alphabet: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA
+  delimiter: " '"
+  initials: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: ["中文", "英文"]
+translator:
+  comment_format:
+    - "xform/.*//"
+  contextual_suggestions: false
+  core_word_length: 4
+  dictionary: wanxiang
+  enable_completion: true
+  enable_user_dict: true
+  initial_quality: 3
+  max_homophones: 8
+  max_word_length: 7
+  preedit_format:
+    - "xform/([jqxy])v/$1u/"
+    - "xform/([nl])v/$1ü/"
+  prism: hex_pinyin

@@ -1,0 +1,87 @@
+__build_info:
+  rime_version: 1.18.0
+  timestamps:
+    default: 1796396701
+    default.custom: 0
+    hex_algebra: 1796396701
+    hex_algebra.custom: 0
+    hex_t9.custom: 0
+    hex_t9.schema: 1796396701
+editor:
+  bindings:
+    BackSpace: revert
+    Escape: cancel
+    Return: commit_raw_input
+    space: confirm
+engine:
+  filters:
+    - uniquifier
+  processors:
+    - key_binder
+    - speller
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - abc_segmentor
+    - fallback_segmentor
+  translators:
+    - script_translator
+grammar:
+  collocation_max_length: 4
+  collocation_min_length: 2
+  collocation_penalty: "-14"
+  language: "hex-zh-hans"
+  non_collocation_penalty: "-6"
+  rear_penalty: "-18"
+  weak_collocation_penalty: "-100"
+key_binder:
+  bindings:
+    - {accept: 1, send: apostrophe, when: has_menu}
+menu:
+  page_size: 9
+schema:
+  name: "中文九键"
+  schema_id: hex_t9
+  version: 1
+speller:
+  algebra:
+    - "xform/m̀/me/"
+    - "xform/ḿ/me/"
+    - "xlit/āáǎàōóǒòēéěèīíǐìūúǔùǖǘǚǜüńňǹ/aaaaooooeeeeiiiiuuuuvvvvvnnn/"
+    - "derive/^ng$/eng/"
+    - "xform/^n$/en/"
+    - "derive/^([nl])ve$/$1ue/"
+    - "derive/^([jqxy])u/$1v/"
+    - "derive/un$/uen/"
+    - "derive/ui$/uei/"
+    - "derive/iu$/iou/"
+    - "derive/([aeiou])ng$/$1gn/"
+    - "derive/([dtngkhrzcs])o(u|ng)$/$1o/"
+    - "derive/ong$/on/"
+    - "derive/ao$/oa/"
+    - "derive/([iu])a(o|ng?)$/a$1$2/"
+    - "derive/^(.*)$/\\U$1/"
+    - "xlit/ABCDEFGHIJKLMNOPQRSTUVWXYZ/22233344455566677778889999/"
+  alphabet: zyxwvutsrqponmlkjihgfedcba98765432
+  delimiter: " '"
+  initials: zyxwvutsrqponmlkjihgfedcba98765432
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: ["中文", "英文"]
+translator:
+  always_show_comments: true
+  comment_format:
+    - "xform/m̀/m/"
+    - "xlit/āáǎàōóǒòēéěèīíǐìūúǔùǖǘǚǜüńňǹḿ/aaaaooooeeeeiiiiuuuuvvvvvnnnm/"
+  contextual_suggestions: false
+  core_word_length: 4
+  dictionary: wanxiang
+  enable_completion: true
+  enable_user_dict: true
+  initial_quality: 3
+  max_homophones: 8
+  max_word_length: 7
+  prism: hex_t9
+  spelling_hints: 100

@@ -1,0 +1,33 @@
+__build_info:
+  rime_version: 1.18.0
+  timestamps:
+    default: 1796396701
+    default.custom: 0
+    hex_en.custom: 0
+    hex_en.schema: 1796396701
+engine:
+  processors:
+    - speller
+    - selector
+    - express_editor
+  segmentors:
+    - abc_segmentor
+    - fallback_segmentor
+  translators:
+    - table_translator
+menu:
+  page_size: 9
+schema:
+  name: "英文"
+  schema_id: hex_en
+  version: 1
+speller:
+  algebra:
+    - "derive/[.+-]//"
+    - "derive/^.+$/\\L$0/"
+  alphabet: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA
+  delimiter: " '"
+translator:
+  dictionary: wanxiang_english
+  enable_user_dict: false
+  prism: hex_en
