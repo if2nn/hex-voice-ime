@@ -174,6 +174,9 @@ private struct TopBarHitTarget: ViewModifier {
             // larger for the tap area, then back to the row's size.
             .padding(.top, 4)
             .padding(.bottom, 3)
+            // Filled, however faintly: in the keyboard a clear area took no touches, so only
+            // the glyph itself (17 pt) answered.
+            .background(Color.white.opacity(0.002))
             .contentShape(Rectangle())
             .padding(.top, -4)
             .padding(.bottom, -3)

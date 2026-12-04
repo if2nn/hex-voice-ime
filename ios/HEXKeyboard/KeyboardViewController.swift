@@ -180,6 +180,7 @@ final class KeyboardViewController: UIInputViewController {
         beginTypingLogSession(trigger: "appear")
         syncFromBridge(animated: false)
         schedulePoll(force: true)
+        followFieldTraits()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -370,7 +371,6 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboardTraits()
         // After the traits: the field's return key is the Chinese keyboard's too.
         if let nineKeyModel { nineKey?.rootView = nineKeyView(nineKeyModel) }
-        followFieldTraits()
         followTypingLogField()
         fullKeyboard?.textDidChange()
         liveTyping.checkSent()
@@ -380,25 +380,28 @@ final class KeyboardViewController: UIInputViewController {
 
     /// The cursor moved or a selection changed: a Hangul run that is no longer right before
     /// the cursor commits, as its text is already in the field.
-    /// A field focused while the keyboard stays up reports its return key late, and not
-    /// always with a text change: the traits are read again shortly after.
+    /// Safari moves between a page's fields without telling the keyboard (no text or selection
+    /// change arrives), so the field's return key is read again while the keyboard is up.
     private func followFieldTraits() {
-        traitsTask?.cancel()
+        guard traitsTask == nil else { return }
         traitsTask = Task { @MainActor [weak self] in
-            for delay in [150, 450, 900] {
-                try? await Task.sleep(for: .milliseconds(delay))
+            var last: UIReturnKeyType?
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(400))
                 guard !Task.isCancelled, let self else { return }
+                guard self.isShown else { continue }
+                let now = self.textDocumentProxy.returnKeyType
+                defer { last = now }
+                guard let last, last != now else { continue }
                 self.updateKeyboardTraits()
-                if let model = self.nineKeyModel, self.nineKey?.rootView.returnIsAction != self.viewModel.returnKey.isAction {
-                    self.nineKey?.rootView = self.nineKeyView(model)
-                }
+                self.fullKeyboard?.textDidChange()
+                if let model = self.nineKeyModel { self.nineKey?.rootView = self.nineKeyView(model) }
             }
         }
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
-        followFieldTraits()
         fullKeyboard?.engine.commitHangulIfHostMoved()
     }
 
