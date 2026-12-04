@@ -1096,11 +1096,12 @@ final class KeyboardLocalDictation {
                 let locale = cloudHeard.language.identifier
                 // The app's steps, snapshotted at capture start, with the language model's
                 // cleanup and the chosen translator in their places.
-                let pipeline = DictationPipeline(
+                var pipeline = DictationPipeline(
                     preferences: preferences,
                     language: locale,
                     translationEngine: KeyboardCloud.translationEngine(for: cloudHeard)
                 )
+                pipeline.keepsMixedSpacing = cloudHeard.provider != .onDevice
                 var polished = false
                 let steps = instruction
                     ? DictationPipeline.Stages(

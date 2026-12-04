@@ -156,6 +156,49 @@ nonisolated struct VoiceJournal: @unchecked Sendable {
         }
     }
 
+    // MARK: Recordings nothing could transcribe
+
+    /// A recording no service and no on-device recognition could turn into text: kept, whatever
+    /// Keep recordings says, so Journal can try it again. Named by the second it was kept.
+    struct Unheard: Identifiable, Equatable, Sendable {
+        let url: URL
+        let at: Date
+        var id: String { url.lastPathComponent }
+    }
+
+    static let unheardLimit = 20
+
+    private var unheardFolder: URL? { folder?.appendingPathComponent("unheard", isDirectory: true) }
+
+    @discardableResult
+    func keepUnheard(_ recording: URL, at date: Date = Date()) -> Bool {
+        guard let unheardFolder else { return false }
+        do {
+            try FileManager.default.createDirectory(at: unheardFolder, withIntermediateDirectories: true)
+            let name = "\(Int(date.timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).wav"
+            try FileManager.default.copyItem(at: recording, to: unheardFolder.appendingPathComponent(name))
+        } catch {
+            return false
+        }
+        // Bounded: the oldest go once there are more than the limit.
+        for old in unheard().dropFirst(Self.unheardLimit) { removeUnheard(old) }
+        return true
+    }
+
+    /// Newest first.
+    func unheard() -> [Unheard] {
+        guard let unheardFolder,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: unheardFolder.path) else { return [] }
+        return names.filter { $0.hasSuffix(".wav") }.sorted(by: >).compactMap { name in
+            guard let seconds = name.split(separator: "-").first.flatMap({ TimeInterval($0) }) else { return nil }
+            return Unheard(url: unheardFolder.appendingPathComponent(name), at: Date(timeIntervalSince1970: seconds))
+        }
+    }
+
+    func removeUnheard(_ recording: Unheard) {
+        try? FileManager.default.removeItem(at: recording.url)
+    }
+
     // MARK: Export
 
     private static func time(_ date: Date, calendar: Calendar) -> String {

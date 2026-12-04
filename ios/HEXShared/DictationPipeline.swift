@@ -158,6 +158,9 @@ nonisolated struct DictationPipeline: Sendable {
     var greeklish = false
     /// Settings › Dictation › End with a period; off, no line ends with a full stop.
     var endsWithPeriod = true
+    /// A speech service's own spacing between Chinese and Latin words ("明天 deploy 到")
+    /// stays; Apple's models' doesn't (`TranscriptFormatter.closingUnspacedGaps`).
+    var keepsMixedSpacing = false
     /// Translate what I say's translator; nil is Apple's. Tests stand in for it.
     var translationEngine: TranslationEngine?
 
@@ -380,7 +383,8 @@ nonisolated struct DictationPipeline: Sendable {
             language: language,
             lists: formatLists,
             punctuation: spokenPunctuation,
-            endsWithPeriod: endsWithPeriod
+            endsWithPeriod: endsWithPeriod,
+            keepsMixedSpacing: keepsMixedSpacing
         )
         let spelled = VocabularySpelling.apply(vocabulary + DictationCorrections.spellings(corrections), to: styled)
         let cased = lowercase ? spelled.lowercased(with: nil) : spelled

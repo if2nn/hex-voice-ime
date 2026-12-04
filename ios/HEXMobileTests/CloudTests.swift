@@ -134,6 +134,30 @@ final class CloudTests: XCTestCase {
         XCTAssertEqual(settings.languageHints, ["zh", "en"])
     }
 
+    // MARK: Spacing and kept recordings
+
+    func testAServicesSpacingBetweenChineseAndEnglishStays() {
+        let heard = "我们明天 deploy 到 production。"
+        XCTAssertEqual(TranscriptFormatter.format(heard, style: .polished, language: "zh", keepsMixedSpacing: true), heard)
+        XCTAssertEqual(TranscriptFormatter.format(heard, style: .polished, language: "zh"), "我们明天deploy到production。")
+    }
+
+    func testARecordingNothingCouldTranscribeIsKeptAndBounded() throws {
+        let journal = journal
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let recording = folder.appendingPathComponent("take.wav")
+        try Data(count: 10).write(to: recording)
+        for second in 0..<(VoiceJournal.unheardLimit + 3) {
+            XCTAssertTrue(journal.keepUnheard(recording, at: date(4, 9).addingTimeInterval(Double(second))))
+        }
+        let kept = journal.unheard()
+        XCTAssertEqual(kept.count, VoiceJournal.unheardLimit)
+        XCTAssertEqual(kept.first?.at, date(4, 9).addingTimeInterval(Double(VoiceJournal.unheardLimit + 2)), "newest first")
+        journal.removeUnheard(kept[0])
+        XCTAssertEqual(journal.unheard().count, VoiceJournal.unheardLimit - 1)
+        XCTAssertEqual(journal.days(), [], "not a dictation until it has words")
+    }
+
     // MARK: App Group
 
     func testASignedGroupRenamedByTheSigningToolIsUsed() {

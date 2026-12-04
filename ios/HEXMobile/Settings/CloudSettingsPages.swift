@@ -358,6 +358,7 @@ struct JournalSettingsPage: View {
     private let settings = CloudSettings()
     private let journal = VoiceJournal()
     @State private var days: [String] = []
+    @State private var unheard: [VoiceJournal.Unheard] = []
     @State private var webhookURL = CloudSettings().webhookURL
     @State private var webhookAuthorization = CloudSettings().webhookAuthorization
     @State private var webhookAuto = CloudSettings().webhookAuto
@@ -382,6 +383,27 @@ struct JournalSettingsPage: View {
                         SettingsLinkLabel(title: "\(day)  ·  \(journal.entries(on: day).count)", icon: "calendar")
                     }
                     .buttonStyle(.plain)
+                }
+            }
+
+            if !unheard.isEmpty {
+                SettingsSectionHeader(title: "Not transcribed")
+                CloudNote(text: String(localized: "Recordings no service could transcribe. Transcribe again copies the words and adds them to the journal."))
+                SettingsCard {
+                    ForEach(Array(unheard.enumerated()), id: \.element.id) { index, recording in
+                        if index > 0 { SettingsDivider() }
+                        CloudCheckRow(title: recording.at.formatted(date: .abbreviated, time: .shortened) + "  ·  " + String(localized: "Transcribe again")) {
+                            let text = try await CloudChecks.retry(recording, journal: journal)
+                            reload()
+                            return text
+                        }
+                        .contextMenu {
+                            Button(String(localized: "Delete"), role: .destructive) {
+                                journal.removeUnheard(recording)
+                                reload()
+                            }
+                        }
+                    }
                 }
             }
 
@@ -432,6 +454,7 @@ struct JournalSettingsPage: View {
 
     private func reload() {
         days = journal.days()
+        unheard = journal.unheard()
     }
 }
 
@@ -469,7 +492,7 @@ private struct JournalDayPage: View {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                     if index > 0 { SettingsDivider() }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(entry.at.formatted(date: .omitted, time: .shortened) + "  ·  " + entry.provider + (entry.steps.map { "  ·  " + $0.joined(separator: ", ") } ?? ""))
+                        Text(entry.at.formatted(date: .omitted, time: .shortened) + "  ·  " + CloudChecks.provider(entry.provider) + (entry.steps.map { "  ·  " + CloudChecks.steps($0) } ?? ""))
                             .font(.caption)
                             .foregroundStyle(HexTheme.textMuted)
                         Text(entry.text)
@@ -532,6 +555,43 @@ enum CloudChecks {
         guard !CloudSettings().sonioxKey.isEmpty else { throw CloudError(String(localized: "Enter the API key first")) }
         _ = try await SonioxStream.transcribe(file: silence(), configuration: .init())
         return String(localized: "Connected: Soniox accepted the key and model")
+    }
+
+    /// A kept recording through the chosen speech service; its words go to today's journal.
+    static func retry(_ recording: VoiceJournal.Unheard, journal: VoiceJournal) async throws -> String {
+        let settings = CloudSettings()
+        let transcript: CloudTranscript
+        switch settings.activeSpeechProvider {
+        case .soniox:
+            transcript = try await SonioxStream.transcribe(file: recording.url, configuration: .init())
+        case .openAI:
+            transcript = try await OpenAITranscription.transcribe(file: recording.url, configuration: .init(settings: settings, terms: []))
+        case .onDevice:
+            throw CloudError(String(localized: "Set a speech service first"))
+        }
+        guard !transcript.text.isEmpty else { throw CloudError(String(localized: "No speech in this recording")) }
+        journal.append(JournalEntry(
+            id: UUID().uuidString, at: recording.at, text: transcript.text, raw: nil,
+            provider: settings.activeSpeechProvider.rawValue, steps: ["retried"], audio: nil
+        ))
+        journal.removeUnheard(recording)
+        await MainActor.run { UIPasteboard.general.string = transcript.text }
+        return String(localized: "Copied") + ": " + transcript.text
+    }
+
+    /// `polished, translated:en` as words.
+    static func steps(_ steps: [String]) -> String {
+        steps.map { step in
+            if step == "polished" { return String(localized: "Polish") }
+            if step == "edited" { return String(localized: "Edit by voice") }
+            if step == "retried" { return String(localized: "Transcribed again") }
+            if step.hasPrefix("translated:") { return String(localized: "Translate") + " → " + step.dropFirst("translated:".count) }
+            return step
+        }.joined(separator: ", ")
+    }
+
+    static func provider(_ id: String) -> String {
+        SpeechProvider(rawValue: id)?.name ?? id
     }
 
     static func transcription() async throws -> String {

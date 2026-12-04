@@ -941,6 +941,9 @@ struct KeyboardSurfaceView: View {
             HStack(spacing: 4) {
                 Text(model.style.label)
                     .font(.system(size: 13, weight: .medium))
+                    // Its whole word beside Polish and Edit by voice: the language gives way first.
+                    .lineLimit(1)
+                    .fixedSize()
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(p.textMuted)

@@ -7216,6 +7216,106 @@
           }
         }
       }
+    },
+    "Soniox (real-time)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soniox（实时）"
+          }
+        }
+      }
+    },
+    "OpenAI-compatible transcription" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI 兼容转写"
+          }
+        }
+      }
+    },
+    "On this iPhone (Apple Speech)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本机识别（Apple 语音）"
+          }
+        }
+      }
+    },
+    "Not transcribed. The recording is in Hex › Journal." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能转写，录音已保存在 Hex › 每日记录。"
+          }
+        }
+      }
+    },
+    "Set a speech service first" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先设置语音识别服务"
+          }
+        }
+      }
+    },
+    "No speech in this recording" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这段录音里没有听到说话"
+          }
+        }
+      }
+    },
+    "Transcribed again" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新转写"
+          }
+        }
+      }
+    },
+    "Transcribe again" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新转写"
+          }
+        }
+      }
+    },
+    "Not transcribed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未转写"
+          }
+        }
+      }
+    },
+    "Recordings no service could transcribe. Transcribe again copies the words and adds them to the journal." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "识别服务和本机识别都没能转写的录音。重新转写会拷贝文字并加入每日记录。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

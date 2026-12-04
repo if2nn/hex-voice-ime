@@ -103,6 +103,11 @@ enum KeyboardCloud {
                 return try await onDevice(url, hints: hints, audioSeconds: audioSeconds)
             } catch let local {
                 log("cloud: on-device recognition failed too (\(local.localizedDescription))")
+                // What was said isn't lost with the two failures: Journal can try it again.
+                if VoiceJournal().keepUnheard(url) {
+                    log("cloud: recording kept for Journal to try again")
+                    throw CloudError(String(localized: "Not transcribed. The recording is in Hex › Journal."))
+                }
                 throw error
             }
         }

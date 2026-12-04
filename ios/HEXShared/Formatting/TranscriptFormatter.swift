@@ -59,15 +59,20 @@ nonisolated enum TranscriptFormatter {
         language: String? = nil,
         lists: Bool = false,
         punctuation: Bool = false,
-        endsWithPeriod: Bool = true
+        endsWithPeriod: Bool = true,
+        keepsMixedSpacing: Bool = false
     ) -> String {
-        let styled = formatted(raw, style: style, language: language, lists: lists, punctuation: punctuation)
+        let styled = formatted(
+            raw, style: style, language: language, lists: lists, punctuation: punctuation,
+            keepsMixedSpacing: keepsMixedSpacing
+        )
         guard !endsWithPeriod, style != .verbatim else { return styled }
         return styled.components(separatedBy: "\n").map(droppingFinalFullStop).joined(separator: "\n")
     }
 
     private static func formatted(
-        _ raw: String, style: DictationStyle, language: String?, lists: Bool, punctuation: Bool
+        _ raw: String, style: DictationStyle, language: String?, lists: Bool, punctuation: Bool,
+        keepsMixedSpacing: Bool = false
     ) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
@@ -76,7 +81,7 @@ nonisolated enum TranscriptFormatter {
         let unspaced = writesWithoutSpaces(language)
         func cleaned() -> String {
             let stripped = stripStandaloneFillers(in: trimmed, fillers: fillers)
-            return spoken(unspaced ? closingUnspacedGaps(in: stripped) : stripped, lists, punctuation, language)
+            return spoken(unspaced && !keepsMixedSpacing ? closingUnspacedGaps(in: stripped) : stripped, lists, punctuation, language)
         }
 
         switch style {
