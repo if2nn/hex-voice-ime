@@ -1551,7 +1551,12 @@ final class KeyboardViewController: UIInputViewController {
                 textDocumentProxy.returnKeyType == .send && !CloudSettings().returnSends ? .default : textDocumentProxy.returnKeyType ?? .default
             ),
             returnIsAction: viewModel.returnKey.isAction,
-            onReturnHeld: viewModel.returnKeyHasAlternate ? { [weak self] in self?.viewModel.onReturnHeld?() } : nil,
+            // Asked at the press: the field's return key is known only after the view is made.
+            onReturnHeld: { [weak self] in
+                guard let self, self.viewModel.returnKeyHasAlternate else { return false }
+                self.viewModel.onReturnHeld?()
+                return true
+            },
             onFeedback: { [weak self] in self?.viewModel.onKeyFeedback?() },
             onReturn: { [weak self] in self?.viewModel.onReturn?() },
             onDictate: { [weak self] in self?.viewModel.onLocalDictateTap?() },
