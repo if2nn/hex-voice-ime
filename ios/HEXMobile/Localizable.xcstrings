@@ -8086,6 +8086,76 @@
           }
         }
       }
+    },
+    "Voice keyboard" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音键盘"
+          }
+        }
+      }
+    },
+    "English keyboard" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "英文键盘"
+          }
+        }
+      }
+    },
+    "No Live Activity: this install has no Hex widget extension. Reinstall with app extensions kept." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有实时活动：这次安装里没有 Hex 的小组件扩展。重装时请保留 App 扩展。"
+          }
+        }
+      }
+    },
+    "No Live Activity: turn on Live Activities in Settings › Hex." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有实时活动：请在 系统设置 › Hex 里打开「实时活动」。"
+          }
+        }
+      }
+    },
+    "No Live Activity: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有实时活动：%@"
+          }
+        }
+      }
+    },
+    "Chinese keyboard: engine and dictionary" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中文键盘：引擎和词库"
+          }
+        }
+      }
+    },
+    "Words the last 30 days of the journal keep saying are sent to Jev with the sentence they were in; the ones it takes for names or terms join the vocabulary for dictation. %lld terms in the vocabulary." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每日记录近 30 天里反复出现的词，连同所在的句子发给 Jev；被判为人名或术语的加入听写词库。词库里现有 %lld 个词。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

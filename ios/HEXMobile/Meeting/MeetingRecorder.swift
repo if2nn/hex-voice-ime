@@ -27,6 +27,8 @@ final class MeetingRecorder {
     private(set) var settled = ""
     private(set) var tentative = ""
     private(set) var problem: String?
+    /// Why this recording has no Live Activity (Dynamic Island, Lock Screen card), when it has none.
+    private(set) var activityProblem: String?
     /// A recording that ended without Stop (iOS ended Hex), found at launch and kept.
     private(set) var recovered: Saved?
 
@@ -343,11 +345,25 @@ final class MeetingRecorder {
     }
 
     private func startActivity(_ began: Date) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        activityID = try? Activity.request(
-            attributes: HexDictationActivityAttributes(sessionID: id),
-            content: ActivityContent(state: activityState(), staleDate: nil), pushType: nil
-        ).id
+        activityProblem = nil
+        // The card is drawn by Hex's widget extension: a signing tool that left it out leaves no card.
+        let widgets = Bundle.main.builtInPlugInsURL?.appendingPathComponent("HEXWidgets.appex")
+        guard let widgets, FileManager.default.fileExists(atPath: widgets.path) else {
+            activityProblem = String(localized: "No Live Activity: this install has no Hex widget extension. Reinstall with app extensions kept.")
+            return
+        }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            activityProblem = String(localized: "No Live Activity: turn on Live Activities in Settings › Hex.")
+            return
+        }
+        do {
+            activityID = try Activity.request(
+                attributes: HexDictationActivityAttributes(sessionID: id),
+                content: ActivityContent(state: activityState(), staleDate: nil), pushType: nil
+            ).id
+        } catch {
+            activityProblem = String(localized: "No Live Activity: \(error.localizedDescription)")
+        }
     }
 
     private func updateActivity() {
@@ -418,6 +434,9 @@ struct MeetingRecorderPage: View {
                     .accessibilityIdentifier("meeting.toggle")
                     if let problem = recorder.problem {
                         Text(problem).font(.footnote).foregroundStyle(.red).accessibilityIdentifier("meeting.problem")
+                    }
+                    if recorder.isActive, let problem = recorder.activityProblem {
+                        Text(problem).font(.footnote).foregroundStyle(.orange).accessibilityIdentifier("meeting.activity-problem")
                     }
                 }
                 .padding(14)

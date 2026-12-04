@@ -36,6 +36,8 @@ final class RimeEngine {
             .first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("build/default.yaml").path) }
     }
 
+    private static let grammar = "hex-zh-hans.gram"
+
     private init?(data: URL? = RimeEngine.dataDirectory) {
         guard let data, let pointer = rime_get_api() else { return nil }
         api = pointer.pointee
@@ -43,6 +45,13 @@ final class RimeEngine {
         let user = (files.containerURL(forSecurityApplicationGroupIdentifier: KeyboardBridge.appGroup)
             ?? files.temporaryDirectory).appendingPathComponent("Rime", isDirectory: true)
         try? files.createDirectory(at: user, withIntermediateDirectories: true)
+        // The grammar is read from the user's folder: a copy goes there, again when a release changes it.
+        let grammar = data.appendingPathComponent(Self.grammar), copy = user.appendingPathComponent(Self.grammar)
+        let size = { (url: URL) in (try? files.attributesOfItem(atPath: url.path)[.size]) as? Int }
+        if let shipped = size(grammar), size(copy) != shipped {
+            try? files.removeItem(at: copy)
+            try? files.copyItem(at: grammar, to: copy)
+        }
         var traits = RimeTraits()
         traits.data_size = Int32(MemoryLayout<RimeTraits>.size - MemoryLayout<Int32>.size)
         let built = data.appendingPathComponent("build").path
