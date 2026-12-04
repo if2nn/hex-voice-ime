@@ -87,7 +87,7 @@ final class NineKeyModel: ObservableObject {
     }
 
     func type(_ key: UInt8) {
-        guard keys.count < 40 else { return }
+        guard keys.count < PinyinEngine.longest else { return }
         // A separator only between syllables.
         if key == PinyinEngine.separator, keys.isEmpty || keys.last == PinyinEngine.separator { return }
         keys.append(key)
