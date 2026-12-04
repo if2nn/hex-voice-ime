@@ -373,6 +373,8 @@ final class KeyboardViewModel: ObservableObject {
     var onInsertText: ((String) -> Void)?
     /// The dictation bar's emoji key: the full keyboard's emoji panel opens in its place.
     var onEmojiTap: (() -> Void)?
+    /// The bar's 拼 key: the Chinese nine-key keyboard.
+    var onPinyinTap: (() -> Void)?
     var onDelete: (() -> Void)?
     /// The bar's clipboard button: the panel opens (and takes what was just copied) or closes.
     var onClipboardToggle: (() -> Void)?

@@ -60,6 +60,7 @@ nonisolated struct CloudSettings: @unchecked Sendable {
         static let translationProvider = "cloud.translation.provider"
         static let webhookURL = "cloud.webhook.url"
         static let barPunctuation = "bar.punctuation"
+        static let precisePinyin = "pinyin.precise"
         static let webhookHeader = "cloud.webhook.authorization"
         static let webhookAuto = "cloud.webhook.auto"
         static let keepsAudio = "cloud.journal.keepsAudio"
@@ -210,6 +211,13 @@ nonisolated struct CloudSettings: @unchecked Sendable {
     var barPunctuation: String {
         get { string(Key.barPunctuation, default: Self.defaultBarPunctuation) }
         nonmutating set { set(newValue == Self.defaultBarPunctuation ? "" : newValue, Key.barPunctuation) }
+    }
+
+    /// The nine-key keyboard hears zh/z, ch/c, sh/s, ang/an, eng/en and ing/in as the same.
+    /// On until switched off.
+    var fuzzyPinyin: Bool {
+        get { !(defaults?.bool(forKey: Key.precisePinyin) ?? false) }
+        nonmutating set { defaults?.set(!newValue, forKey: Key.precisePinyin) }
     }
 
     var barPunctuationKeys: [String] {

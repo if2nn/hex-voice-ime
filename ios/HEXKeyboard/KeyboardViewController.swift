@@ -19,6 +19,8 @@ final class KeyboardViewController: UIInputViewController {
     /// the index it reads (kept while the keyboard runs, as the full keyboard's).
     private var barEmojiPanel: EmojiPanelView?
     private var barEmojiLibrary: EmojiLibrary?
+    private var nineKey: UIHostingController<NineKeyView>?
+    private var nineKeyModel: NineKeyModel?
     private var heightConstraint: NSLayoutConstraint?
     /// The dictation bar's top edge, `barTopInset` below the keyboard's.
     private var barTopConstraint: NSLayoutConstraint?
@@ -237,7 +239,7 @@ final class KeyboardViewController: UIInputViewController {
     private func autoStartDictationIfPending() {
         guard autoStartPending, isShown else { return }
         autoStartPending = false
-        guard wantsAutoStart(), fullKeyboard == nil, barEmojiPanel == nil, viewModel.hasFullAccess,
+        guard wantsAutoStart(), fullKeyboard == nil, barEmojiPanel == nil, nineKey == nil, viewModel.hasFullAccess,
               viewModel.stagePhase == .idle,
               !KeyboardFieldRouting.route(for: textDocumentProxy.keyboardType).field.isNumberPad
         else { return }
@@ -327,7 +329,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Keeps the dictation bar's top inset, and with it the keyboard's height, right for the
     /// keyboard's width (it changes as an iPad keyboard floats or docks).
     private func applyBarInset() {
-        guard fullKeyboard == nil, barEmojiPanel == nil, let barTopConstraint else { return }
+        guard fullKeyboard == nil, barEmojiPanel == nil, nineKey == nil, let barTopConstraint else { return }
         let inset = barTopInset
         if barTopConstraint.constant != inset { barTopConstraint.constant = inset }
         applyHeight(Self.barHeight + inset)
@@ -604,6 +606,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func tearDownSurface() {
         closeBarEmojiPanel()
+        closeNineKey(remember: false)
         barEmojiLibrary = nil
         children.forEach { child in
             child.willMove(toParent: nil)
@@ -820,6 +823,7 @@ final class KeyboardViewController: UIInputViewController {
             self?.observeDictationEdits(fromKeys: true)
         }
         viewModel.onEmojiTap = { [weak self] in self?.openBarEmojiPanel() }
+        viewModel.onPinyinTap = { [weak self] in self?.openNineKey() }
         viewModel.onDelete = { [weak self] in
             if let self, let log = self.typingLog {
                 let deleted = self.textDocumentProxy.documentContextBeforeInput?.last.map { String($0) }
@@ -865,6 +869,7 @@ final class KeyboardViewController: UIInputViewController {
         guard surface == nil || wantsFull != (fullKeyboard != nil) else { return }
         guard surface == nil || viewModel.stagePhase == .idle || viewModel.stagePhase == .failed else { return }
         closeBarEmojiPanel()
+        closeNineKey(remember: false)
 
         // Hex's own views only (UIKit may keep views of its own here): the surface, and any
         // keyboard or bar an earlier mount left behind.
@@ -930,6 +935,7 @@ final class KeyboardViewController: UIInputViewController {
         if !wantsFull { barTopConstraint = top }
         surface = mounted
         attachTypingLog()
+        restoreNineKey()
         schedulePoll(force: false)
     }
 
@@ -1422,6 +1428,104 @@ final class KeyboardViewController: UIInputViewController {
         barEmojiPanel = panel
         applyHeight(KeyboardLayout.height(for: orientation))
         panel.fill(before: textDocumentProxy.documentContextBeforeInput)
+    }
+
+    // MARK: - Chinese nine-key
+
+    private static let nineKeyOpenKey = "pinyin.open"
+
+    /// The Chinese nine-key keyboard over the bar, as the emoji panel is. It stays the
+    /// keyboard the next time one comes up, until its microphone key gives the bar back.
+    private func openNineKey() {
+        guard nineKey == nil, fullKeyboard == nil, let surface else { return }
+        closeBarEmojiPanel()
+        viewModel.showsClipboard = false
+        let model = NineKeyModel(fuzzy: CloudSettings().fuzzyPinyin)
+        model.insert = { [weak self] text in
+            guard let self else { return }
+            self.typingLog?.edit("insert", [
+                TypingLogField("insertedCount", .int(text.count)),
+                TypingLogField("src", .string("ninekey")),
+            ])
+            self.textDocumentProxy.insertText(text)
+            self.observeDictationEdits(fromKeys: true)
+        }
+        model.deleteBackward = { [weak self] in
+            self?.textDocumentProxy.deleteBackward()
+            self?.observeDictationEdits(fromKeys: true)
+        }
+        let host = UIHostingController(rootView: nineKeyView(model))
+        host.view.backgroundColor = .clear
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        addChild(host)
+        (view as? KeyboardInputView)?.noteHexSubview(host.view)
+        view.insertSubview(host.view, aboveSubview: surface)
+        NSLayoutConstraint.activate([
+            host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            host.view.topAnchor.constraint(equalTo: view.topAnchor),
+            host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        host.didMove(toParent: self)
+        surface.isHidden = true
+        nineKey = host
+        nineKeyModel = model
+        UserDefaults(suiteName: KeyboardBridge.appGroup)?.set(true, forKey: Self.nineKeyOpenKey)
+        typingLog?.ui("ninekey_open")
+        applyHeight(NineKeyView.height)
+    }
+
+    private func nineKeyView(_ model: NineKeyModel) -> NineKeyView {
+        NineKeyView(
+            model: model,
+            isDark: FullKeyboardPalette.isDark(traits: traitCollection),
+            punctuation: CloudSettings().barPunctuationKeys,
+            returnTitle: Self.nineKeyReturnTitle(textDocumentProxy.returnKeyType ?? .default),
+            onFeedback: { [weak self] in self?.viewModel.onKeyFeedback?() },
+            onReturn: { [weak self] in self?.viewModel.onReturn?() },
+            onBar: { [weak self] in self?.closeNineKey(remember: true) },
+            onEnglish: { [weak self] in
+                guard let self else { return }
+                self.closeNineKey(remember: false)
+                FullKeyboardSettings().isEnabled = true
+                self.mountSurface()
+            }
+        )
+    }
+
+    private static func nineKeyReturnTitle(_ type: UIReturnKeyType) -> String {
+        switch type {
+        case .send: "发送"
+        case .search, .google, .yahoo: "搜索"
+        case .go: "前往"
+        case .done: "完成"
+        case .next: "下一项"
+        default: "换行"
+        }
+    }
+
+    /// Takes the nine-key keyboard away; `remember` makes the bar what comes up next time.
+    private func closeNineKey(remember: Bool) {
+        guard let host = nineKey else { return }
+        nineKeyModel?.enterLetters()
+        host.willMove(toParent: nil)
+        host.view.removeFromSuperview()
+        host.removeFromParent()
+        nineKey = nil
+        nineKeyModel = nil
+        if remember {
+            UserDefaults(suiteName: KeyboardBridge.appGroup)?.set(false, forKey: Self.nineKeyOpenKey)
+            typingLog?.ui("ninekey_close")
+        }
+        surface?.isHidden = false
+        applyBarInset()
+    }
+
+    /// Brings the nine-key keyboard back where it was the keyboard last time.
+    private func restoreNineKey() {
+        guard nineKey == nil, fullKeyboard == nil, hasFullAccess,
+              UserDefaults(suiteName: KeyboardBridge.appGroup)?.bool(forKey: Self.nineKeyOpenKey) == true else { return }
+        openNineKey()
     }
 
     private func closeBarEmojiPanel() {

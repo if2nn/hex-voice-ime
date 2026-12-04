@@ -131,6 +131,53 @@ final class CloudTests: XCTestCase {
         XCTAssertFalse(settings.polishes(.polished), "no model: the iPhone's own formatting")
     }
 
+    // MARK: Pinyin
+
+    private func keys(_ pinyin: String) -> [UInt8] {
+        pinyin.split(separator: " ").map { PinyinEngine.digits(of: String($0)) }.joined().map { $0 }
+    }
+
+    func testNineKeysSpellWordsAndSentences() throws {
+        let engine = try XCTUnwrap(PinyinEngine.bundled)
+        XCTAssertEqual(PinyinEngine.digits(of: "zhong"), [9, 4, 6, 6, 4])
+        let hello = engine.candidates(keys("ni hao"))
+        XCTAssertEqual(hello.first?.text, "你好")
+        XCTAssertEqual(hello.first?.consumed, 5)
+        XCTAssertTrue(engine.candidates(keys("zhong guo")).prefix(3).contains { $0.text == "中国" })
+        let sentence = engine.candidates(keys("jin tian xia wu kai hui"))
+        XCTAssertEqual(sentence.first?.text, "今天下午开会")
+        // The first characters are offered too, taking only their own keys.
+        let leading = try XCTUnwrap(sentence.first { $0.text == "今天" })
+        XCTAssertEqual(leading.consumed, keys("jin tian").count)
+        // A syllable still being typed.
+        XCTAssertTrue(engine.candidates(keys("ni ha")).prefix(5).contains { $0.text == "你好" })
+        XCTAssertTrue(engine.firstSyllables(keys("ni hao")).contains("ni"))
+        // 1 keeps xi and an apart.
+        let xian = keys("xi") + [PinyinEngine.separator] + keys("an")
+        XCTAssertEqual(engine.candidates(xian).first?.text, "西安")
+        XCTAssertTrue(engine.candidates(keys("ni hao"), pinned: "mi").allSatisfy { $0.syllables.first == "mi" })
+    }
+
+    func testFuzzyPinyinAndWhatWasPickedBefore() throws {
+        let engine = try XCTUnwrap(PinyinEngine.bundled)
+        // "zong guo" typed for 中国.
+        XCTAssertFalse(engine.candidates(keys("zong guo")).prefix(8).contains { $0.text == "中国" })
+        XCTAssertTrue(engine.candidates(keys("zong guo"), fuzzy: true).prefix(8).contains { $0.text == "中国" })
+
+        var learned = PinyinEngine.Learned()
+        let plain = engine.candidates(keys("shi"))
+        let pick = try XCTUnwrap(plain.dropFirst(6).first)
+        learned.record(pick.text, syllables: pick.syllables, inDictionary: true)
+        learned.record(pick.text, syllables: pick.syllables, inDictionary: true)
+        XCTAssertEqual(engine.candidates(keys("shi"), learned: learned).first?.text, pick.text)
+
+        XCTAssertFalse(engine.has("范德彪", syllables: ["fan", "de", "biao"]))
+        learned.record("范德彪", syllables: ["fan", "de", "biao"], inDictionary: false)
+        XCTAssertEqual(engine.candidates(keys("fan de biao"), learned: learned).first?.text, "范德彪")
+        XCTAssertTrue(engine.has("你好", syllables: ["ni", "hao"]))
+        XCTAssertFalse(engine.continuations(of: "今天").isEmpty)
+    }
+
     // MARK: Models
 
     func testAServicesModelsAreSortedByWhatTheyTake() throws {

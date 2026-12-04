@@ -1,0 +1,252 @@
+import SwiftUI
+
+/// The Chinese nine-key keyboard: pinyin on a phone's 2–9 keys, candidates above them. It
+/// stands in for the dictation bar until its microphone key gives the bar back.
+struct NineKeyView: View {
+    @ObservedObject var model: NineKeyModel
+    var isDark: Bool
+    var punctuation: [String]
+    var returnTitle: String
+    var onFeedback: () -> Void
+    var onReturn: () -> Void
+    var onBar: () -> Void
+    var onEnglish: () -> Void
+    var onNextKeyboard: (() -> Void)?
+
+    static let height: CGFloat = 276
+    private static let stripHeight: CGFloat = 46
+    private static let gap: CGFloat = 6
+    private static let letters = ["分词", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"]
+    private static let moreMarks = ["…", "～", "；", "“", "”", "（", "）", "《", "》", "—", "·", "¥", "%", "#", "&", "*", "+", "-", "=", "/"]
+
+    private var text: Color { isDark ? .white : Color(red: 0.08, green: 0.09, blue: 0.11) }
+    private var muted: Color { text.opacity(0.55) }
+    private var key: Color { isDark ? Color.white.opacity(0.16) : .white }
+    private var functionKey: Color { isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.10) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            strip
+            HStack(spacing: Self.gap) {
+                side
+                VStack(spacing: Self.gap) {
+                    ForEach(0..<3, id: \.self) { row in
+                        HStack(spacing: Self.gap) {
+                            ForEach(0..<3, id: \.self) { column in pad(row * 3 + column) }
+                        }
+                    }
+                    HStack(spacing: Self.gap) {
+                        functionButton(model.showsNumbers ? "拼" : "123", label: model.showsNumbers ? "拼音" : "数字") {
+                            model.showsNumbers.toggle()
+                        }
+                        functionButton(symbol: "mic.fill", label: "听写") { onBar() }
+                        Button {
+                            onFeedback()
+                            if model.isComposing { model.pickFirst() } else { model.enter(model.showsNumbers ? "0" : " ") }
+                        } label: {
+                            keyFace(model.showsNumbers && !model.isComposing ? "0" : (model.isComposing ? "选定" : "空格"), fill: key, size: 15)
+                        }
+                        .buttonStyle(NineKeyPress())
+                        .layoutPriority(1)
+                        .accessibilityLabel(model.isComposing ? "选定" : "空格")
+                        functionButton("英", label: "英文键盘") { onEnglish() }
+                    }
+                }
+                VStack(spacing: Self.gap) {
+                    RepeatingKey(action: { onFeedback(); model.delete() }) {
+                        keyFace(symbol: "delete.left", fill: functionKey)
+                    }
+                    .accessibilityLabel("删除")
+                    functionButton(model.isComposing ? "重输" : "，", label: model.isComposing ? "重输" : "逗号") {
+                        if model.isComposing { model.clear() } else { model.enter("，") }
+                    }
+                    Button {
+                        onFeedback()
+                        if model.isComposing { model.enterLetters() } else { onReturn() }
+                    } label: {
+                        keyFace(model.isComposing ? "确认" : returnTitle, fill: functionKey, size: 15)
+                    }
+                    .buttonStyle(NineKeyPress())
+                    .frame(maxHeight: .infinity)
+                    .layoutPriority(1)
+                    .accessibilityLabel(model.isComposing ? "确认" : returnTitle)
+                }
+                .frame(width: 62)
+            }
+            .padding(.horizontal, Self.gap)
+            .padding(.bottom, 4)
+        }
+        .frame(height: Self.height)
+    }
+
+    // MARK: Candidates
+
+    private var strip: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(model.composition.isEmpty ? " " : model.composition)
+                .font(.system(size: 11))
+                .foregroundStyle(muted)
+                .lineLimit(1)
+                .padding(.leading, 12)
+                .frame(height: 13)
+                .accessibilityIdentifier("ninekey-composition")
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 2) {
+                        Color.clear.frame(width: 4, height: 1).id("start")
+                        if model.isComposing {
+                            ForEach(Array(model.candidates.enumerated()), id: \.offset) { index, candidate in
+                                candidateButton(candidate.text, first: index == 0) { model.pick(candidate) }
+                            }
+                        } else {
+                            ForEach(Array(model.continuations.enumerated()), id: \.offset) { _, text in
+                                candidateButton(text, first: false) { model.insertContinuation(text) }
+                            }
+                        }
+                    }
+                }
+                .onChange(of: model.candidates) { proxy.scrollTo("start", anchor: .leading) }
+            }
+            .frame(height: Self.stripHeight - 13)
+        }
+        .frame(height: Self.stripHeight)
+    }
+
+    private func candidateButton(_ title: String, first: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            onFeedback()
+            action()
+        } label: {
+            Text(title)
+                .font(.system(size: 19, weight: first ? .semibold : .regular))
+                .foregroundStyle(text)
+                .padding(.horizontal, 11)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Keys
+
+    /// The left column: the first syllable's readings while typing, punctuation otherwise.
+    private var side: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 0) {
+                if model.isComposing, !model.readings.isEmpty {
+                    ForEach(model.readings, id: \.self) { reading in
+                        sideButton(reading, chosen: model.pinned == reading) { model.pin(reading) }
+                    }
+                } else {
+                    ForEach(punctuation + Self.moreMarks.filter { !punctuation.contains($0) }, id: \.self) { mark in
+                        sideButton(mark, chosen: false) { model.enter(mark) }
+                    }
+                }
+            }
+        }
+        .frame(width: 54)
+        .background(functionKey, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+
+    private func sideButton(_ title: String, chosen: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            onFeedback()
+            action()
+        } label: {
+            Text(title)
+                .font(.system(size: 16, weight: chosen ? .semibold : .regular))
+                .foregroundStyle(chosen ? HexTheme.warmMic : text)
+                .frame(maxWidth: .infinity)
+                .frame(height: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func pad(_ index: Int) -> some View {
+        let digit = index + 1
+        return Button {
+            onFeedback()
+            if model.showsNumbers { model.enter(String(digit)) } else { model.type(UInt8(digit)) }
+        } label: {
+            if model.showsNumbers {
+                keyFace(String(digit), fill: key, size: 22)
+            } else {
+                VStack(spacing: 1) {
+                    Text(String(digit)).font(.system(size: 10)).foregroundStyle(muted)
+                    Text(Self.letters[index]).font(.system(size: 17, weight: .medium)).foregroundStyle(text)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(key, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .shadow(color: .black.opacity(isDark ? 0 : 0.18), radius: 0, y: 1)
+            }
+        }
+        .buttonStyle(NineKeyPress())
+        .accessibilityLabel(model.showsNumbers ? String(digit) : "\(digit) \(Self.letters[index])")
+        .accessibilityIdentifier("ninekey-\(digit)")
+    }
+
+    private func functionButton(
+        _ title: String? = nil, symbol: String? = nil, label: String, action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            onFeedback()
+            action()
+        } label: {
+            if let symbol { keyFace(symbol: symbol, fill: functionKey) } else { keyFace(title ?? "", fill: functionKey, size: 15) }
+        }
+        .buttonStyle(NineKeyPress())
+        .accessibilityLabel(label)
+    }
+
+    private func keyFace(_ title: String, fill: Color, size: CGFloat) -> some View {
+        Text(title)
+            .font(.system(size: size, weight: .medium))
+            .foregroundStyle(text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+
+    private func keyFace(symbol: String, fill: Color) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(text)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+}
+
+private struct NineKeyPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.55 : 1)
+    }
+}
+
+/// A key that acts on touch and again while held: the nine-key keyboard's delete.
+private struct RepeatingKey<Label: View>: View {
+    var action: () -> Void
+    @ViewBuilder var label: () -> Label
+    @State private var timer: Timer?
+
+    var body: some View {
+        label()
+            .opacity(timer == nil ? 1 : 0.55)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard timer == nil else { return }
+                    action()
+                    let began = Date()
+                    timer = Timer.scheduledTimer(withTimeInterval: 0.09, repeats: true) { _ in
+                        if Date().timeIntervalSince(began) > 0.4 { MainActor.assumeIsolated { action() } }
+                    }
+                }
+                .onEnded { _ in
+                    timer?.invalidate()
+                    timer = nil
+                })
+            .onDisappear { timer?.invalidate() }
+    }
+}

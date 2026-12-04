@@ -712,6 +712,18 @@ struct KeyboardSurfaceView: View {
                 label: String(localized: "Clipboard"),
                 palette: p
             ) { model.onClipboardToggle?() }
+            Button {
+                model.onKeyFeedback?()
+                model.onPinyinTap?()
+            } label: {
+                Text(verbatim: "拼")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(p.textMuted)
+                    .frame(width: 30, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "Chinese nine-key keyboard"))
         }
     }
 
