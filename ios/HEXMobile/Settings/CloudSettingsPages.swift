@@ -610,7 +610,7 @@ enum CloudChecks {
     }
 
     static func provider(_ id: String) -> String {
-        SpeechProvider(rawValue: id)?.name ?? id
+        id == DualCaptionsJournal.provider ? String(localized: "Live captions") : SpeechProvider(rawValue: id)?.name ?? id
     }
 
     static func transcription() async throws -> String {

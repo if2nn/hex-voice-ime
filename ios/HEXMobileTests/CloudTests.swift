@@ -158,6 +158,34 @@ final class CloudTests: XCTestCase {
         XCTAssertEqual(journal.days(), [], "not a dictation until it has words")
     }
 
+    // MARK: Live captions in the journal
+
+    func testAFinishedCaptionSessionJoinsTheJournalOnce() throws {
+        let journal = journal
+        let sessions = folder.appendingPathComponent("Sessions", isDirectory: true)
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        let done = """
+        {"schema":1,"id":"ABC-1","started":"2026-12-04T01:00:00Z","updated":"2026-12-04T01:05:00Z",\
+        "ended":"2026-12-04T01:05:00Z","source":"en","target":"zh","lines":[\
+        {"lane":"original","text":"Hello there.","startMS":0,"endMS":900,"approximate":false},\
+        {"lane":"translation","text":"你好。","startMS":0,"endMS":900,"approximate":true}],\
+        "pendingOriginal":"","pendingTranslation":""}
+        """
+        try Data(done.utf8).write(to: sessions.appendingPathComponent("ABC-1.json"))
+        let running = done.replacingOccurrences(of: "ABC-1", with: "ABC-2")
+            .replacingOccurrences(of: "\"ended\":\"2026-12-04T01:05:00Z\",", with: "")
+        try Data(running.utf8).write(to: sessions.appendingPathComponent("ABC-2.json"))
+        let now = ISO8601DateFormatter().date(from: "2026-12-04T01:05:30Z")!
+
+        XCTAssertEqual(DualCaptionsJournal.importSessions(from: sessions, into: journal, now: now), 1, "the running one waits")
+        XCTAssertEqual(DualCaptionsJournal.importSessions(from: sessions, into: journal, now: now), 0, "once")
+        let entry = try XCTUnwrap(journal.days().flatMap { journal.entries(on: $0) }.first)
+        XCTAssertEqual(entry.text, "Hello there.\n你好。")
+        XCTAssertEqual(entry.provider, DualCaptionsJournal.provider)
+        XCTAssertEqual(entry.steps, ["translated:zh"])
+        XCTAssertEqual(DualCaptionsJournal.importSessions(from: sessions, into: journal, now: now.addingTimeInterval(600)), 1, "left unfinished")
+    }
+
     // MARK: App Group
 
     func testASignedGroupRenamedByTheSigningToolIsUsed() {

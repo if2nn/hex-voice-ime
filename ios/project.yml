@@ -32,6 +32,11 @@ targets:
         embed: true
       - target: HEXWidgets
         embed: true
+      # Live captions and screen-audio transcription (Dual), in its own module.
+      - target: DualKit
+        embed: false
+      - target: HEXBroadcast
+        embed: true
     configFiles:
       Debug: HEXMobile/Feedback.xcconfig
       Release: HEXMobile/Feedback.xcconfig
@@ -77,6 +82,9 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
           - audio
+        # The App Group the captions (Dual) look for first; a re-signed build's is found at run time.
+        SharedAppGroupCandidates:
+          - group.anomaly.hex.mobile
         UILaunchScreen:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:
@@ -175,6 +183,54 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.widgets
         PRODUCT_NAME: HEXWidgets
+        SKIP_INSTALL: YES
+  DualKit:
+    type: framework
+    platform: iOS
+    sources:
+      - Dual/App
+      - Dual/Shared
+    settings:
+      base:
+        MACH_O_TYPE: staticlib
+        SWIFT_STRICT_CONCURRENCY: complete
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: 9.0.0
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.dualkit
+        SKIP_INSTALL: YES
+  HEXBroadcast:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Dual/Broadcast
+      - Dual/Shared
+    info:
+      path: Dual/Broadcast/Info.plist
+      properties:
+        CFBundleDisplayName: Hex 字幕
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+        SharedAppGroupCandidates:
+          - group.anomaly.hex.mobile
+    settings:
+      base:
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SWIFT_STRICT_CONCURRENCY: complete
+        CODE_SIGN_ENTITLEMENTS: Dual/Broadcast/Broadcast.entitlements
+        CODE_SIGN_STYLE: Automatic
+        CURRENT_PROJECT_VERSION: 1
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: 9.0.0
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: anomaly.hex.mobile.broadcast
+        PRODUCT_NAME: HEXBroadcast
         SKIP_INSTALL: YES
   HEXMobileTests:
     type: bundle.unit-test

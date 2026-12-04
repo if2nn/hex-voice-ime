@@ -104,6 +104,7 @@ struct ContentView: View {
         // gives no set hour to send them at.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
+            DualCaptionsJournal.importSessions()
             await VoiceJournal().pushPending()
         }
         .onChange(of: scenePhase) { _, phase in
@@ -389,6 +390,8 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                 }
             }
+
+            DualCaptionsCard()
 
             SettingsCard {
                 Button {
