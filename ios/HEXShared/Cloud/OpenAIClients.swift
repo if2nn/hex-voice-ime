@@ -198,9 +198,15 @@ nonisolated enum LanguageModelClient {
         return CloudPrompts.unwrapped(try parse(data))
     }
 
-    static func polish(_ text: String, settings: CloudSettings = CloudSettings()) async throws -> String {
-        try await complete(
-            system: settings.polishPrompt,
+    /// `text` cleaned up as the bar's `style` asks; unchanged in Verbatim.
+    static func polish(
+        _ text: String,
+        style: DictationStyle = .polished,
+        settings: CloudSettings = CloudSettings()
+    ) async throws -> String {
+        guard let prompt = settings.polishPrompt(for: style) else { return text }
+        return try await complete(
+            system: prompt,
             text: CloudPrompts.transcript(text),
             configuration: Configuration(settings: settings)
         )

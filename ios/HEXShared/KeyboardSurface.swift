@@ -638,7 +638,7 @@ struct KeyboardSurfaceView: View {
 
             // A note (the translation's, or why a dictation tap can't dictate here) takes the
             // bar's width with Open Hex and ✕ for its few seconds.
-            if barNote == nil, model.hasFullAccess, !isStageActive, model.onPolishLast != nil {
+            if barNote == nil, model.hasFullAccess, !isStageActive, model.onVoiceEdit != nil {
                 reworkButtons(palette: p)
             }
 
@@ -656,8 +656,9 @@ struct KeyboardSurfaceView: View {
         .frame(height: TopBarMetrics.height)
     }
 
-    /// Polish and Edit, for the text just dictated: the language model cleans it up, or changes
-    /// it as the next thing you say asks. A spinner stands in while it works.
+    /// Edit by voice, for the text just dictated: the language model changes it as the next
+    /// thing you say asks. (Cleanup is the style's: every style but Verbatim.) A spinner stands
+    /// in while it works.
     @ViewBuilder
     private func reworkButtons(palette p: KeyboardChromePalette) -> some View {
         if model.cloudBusy {
@@ -666,8 +667,7 @@ struct KeyboardSurfaceView: View {
                 .frame(width: 30, height: 26)
                 .accessibilityLabel("Working")
         } else {
-            reworkButton("sparkles", label: String(localized: "Polish"), palette: p) { model.onPolishLast?() }
-            reworkButton("mic.badge.plus", label: String(localized: "Edit by voice"), palette: p) { model.onVoiceEdit?() }
+            reworkButton("sparkles", label: String(localized: "Edit by voice"), palette: p) { model.onVoiceEdit?() }
         }
     }
 

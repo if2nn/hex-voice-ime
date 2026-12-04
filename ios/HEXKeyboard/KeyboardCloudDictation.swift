@@ -140,15 +140,15 @@ enum KeyboardCloud {
         heard.provider == .onDevice ? heard.language.locale.language : Locale.Language(identifier: "mul")
     }
 
-    /// The pipeline's cleanup step while Polish every dictation is on; a failed cleanup keeps
-    /// the words as heard.
-    static func refine(polished: @escaping @MainActor (Bool) -> Void) -> ((String) async -> String)? {
+    /// The pipeline's cleanup step: the language model's, in every style but Verbatim, once a
+    /// model is set. A failed cleanup keeps the words as heard.
+    static func refine(style: DictationStyle, polished: @escaping @MainActor (Bool) -> Void) -> ((String) async -> String)? {
         let settings = CloudSettings()
-        guard settings.autoPolish, settings.hasLanguageModel else { return nil }
+        guard settings.polishes(style) else { return nil }
         return { text in
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return text }
             do {
-                let result = try await LanguageModelClient.polish(text, settings: settings)
+                let result = try await LanguageModelClient.polish(text, style: style, settings: settings)
                 await polished(true)
                 return result
             } catch {

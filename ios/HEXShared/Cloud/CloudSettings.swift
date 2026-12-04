@@ -55,9 +55,7 @@ nonisolated struct CloudSettings: @unchecked Sendable {
         static let modelKey = "cloud.llm.key"
         static let modelName = "cloud.llm.model"
         static let polishPrompt = "cloud.llm.polishPrompt"
-        static let polishLevel = "cloud.llm.polishLevel"
         static let translatePrompt = "cloud.llm.translatePrompt"
-        static let autoPolish = "cloud.llm.autoPolish"
         static let translationProvider = "cloud.translation.provider"
         static let webhookURL = "cloud.webhook.url"
         static let webhookHeader = "cloud.webhook.authorization"
@@ -176,29 +174,28 @@ nonisolated struct CloudSettings: @unchecked Sendable {
 
     var hasLanguageModel: Bool { !modelName.isEmpty }
 
-    /// How much Polish may change; Standard until chosen.
-    var polishLevel: CloudPrompts.PolishLevel {
-        get { CloudPrompts.PolishLevel(rawValue: string(Key.polishLevel)) ?? .standard }
-        nonmutating set { set(newValue.rawValue, Key.polishLevel) }
+    /// The language model's system prompt for the bar's `style`: your own, or the built-in
+    /// one while yours is empty; nil for Verbatim, which the model never sees. The dictation
+    /// reaches it between `<transcript>` tags.
+    func polishPrompt(for style: DictationStyle) -> String? {
+        guard let builtIn = CloudPrompts.polish(for: style) else { return nil }
+        return string(Key.polishPrompt + "." + style.rawValue, default: builtIn)
     }
 
-    /// Polish's system prompt: your own, or the chosen level's while yours is empty. The
-    /// dictation reaches it between `<transcript>` tags.
-    var polishPrompt: String {
-        get { string(Key.polishPrompt, default: CloudPrompts.polish(polishLevel)) }
-        nonmutating set { set(newValue == CloudPrompts.polish(polishLevel) ? "" : newValue, Key.polishPrompt) }
+    func setPolishPrompt(_ prompt: String, for style: DictationStyle) {
+        guard let builtIn = CloudPrompts.polish(for: style) else { return }
+        set(prompt == builtIn ? "" : prompt, Key.polishPrompt + "." + style.rawValue)
+    }
+
+    /// The model cleans up each dictation in `style` before it is inserted.
+    func polishes(_ style: DictationStyle) -> Bool {
+        hasLanguageModel && CloudPrompts.level(for: style) != nil
     }
 
     /// `{language}` stands for the target's English name.
     var translatePrompt: String {
         get { string(Key.translatePrompt, default: Self.defaultTranslatePrompt) }
         nonmutating set { set(newValue == Self.defaultTranslatePrompt ? "" : newValue, Key.translatePrompt) }
-    }
-
-    /// Every dictation goes through the language model's cleanup before it is inserted.
-    var autoPolish: Bool {
-        get { defaults?.bool(forKey: Key.autoPolish) ?? false }
-        nonmutating set { defaults?.set(newValue, forKey: Key.autoPolish) }
     }
 
     // MARK: Translation

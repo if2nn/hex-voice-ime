@@ -142,26 +142,6 @@ private extension SpeechProvider {
     }
 }
 
-private extension CloudPrompts.PolishLevel {
-    var label: String {
-        switch self {
-        case .light: String(localized: "Light")
-        case .standard: String(localized: "Standard")
-        case .tidy: String(localized: "Tidy")
-        case .rewrite: String(localized: "Rewrite")
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .light: String(localized: "Punctuation, and um and uh removed")
-        case .standard: String(localized: "Also removes filler words, repeats and false starts")
-        case .tidy: String(localized: "Also merges restatements and reorders for clarity")
-        case .rewrite: String(localized: "Rewrites into clean prose and fixes misheard words")
-        }
-    }
-}
-
 private extension TranslationProvider {
     var label: String {
         switch self {
@@ -274,13 +254,13 @@ struct SpeechServiceSettingsPage: View {
 /// Settings › Language model: the OpenAI-compatible model behind Polish, Translate and Edit by
 /// voice, and what each is told.
 struct LanguageModelSettingsPage: View {
+    /// The styles the model cleans up, each with its own prompt.
+    static let styles = DictationStyle.allCases.filter { CloudPrompts.level(for: $0) != nil }
     private let settings = CloudSettings()
     @State private var url = CloudSettings().modelURL
     @State private var key = CloudSettings().modelKey
     @State private var model = CloudSettings().modelName
-    @State private var level = CloudSettings().polishLevel
-    @State private var autoPolish = CloudSettings().autoPolish
-    @State private var polishPrompt = CloudSettings().polishPrompt
+    @State private var polishPrompts = Dictionary(uniqueKeysWithValues: LanguageModelSettingsPage.styles.map { ($0, CloudSettings().polishPrompt(for: $0) ?? "") })
     @State private var translator = CloudSettings().translationProvider
     @State private var translatePrompt = CloudSettings().translatePrompt
     @State private var showsPrompts = false
@@ -301,26 +281,7 @@ struct LanguageModelSettingsPage: View {
                 }
             }
 
-            SettingsSectionHeader(title: "Polish")
-            SettingsCard {
-                SettingsSegments(items: CloudPrompts.PolishLevel.allCases, selected: level, label: \.label) { picked in
-                    // A level picked while its built-in prompt shows takes the new level's.
-                    let custom = polishPrompt != CloudPrompts.polish(level)
-                    level = picked
-                    settings.polishLevel = picked
-                    if !custom { polishPrompt = CloudPrompts.polish(picked) }
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 10)
-                CloudNote(text: level.detail)
-                    .padding(.vertical, 8)
-                SettingsDivider()
-                SettingsToggleRow(
-                    title: String(localized: "Polish every dictation"),
-                    detail: String(localized: "Off: tap Polish in the keyboard when you want it"),
-                    isOn: $autoPolish
-                )
-            }
+            CloudNote(text: String(localized: "The keyboard's style decides the cleanup: Polished, Casual and Notes go through this model, Verbatim is inserted as heard. The ✦ button changes the last dictation as you tell it."))
 
             SettingsSectionHeader(title: "Translate")
             SettingsCard {
@@ -347,8 +308,17 @@ struct LanguageModelSettingsPage: View {
                 .buttonStyle(.plain)
                 if showsPrompts {
                     SettingsDivider()
-                    CloudPromptRow(title: String(localized: "Polish"), builtIn: CloudPrompts.polish(level), text: $polishPrompt)
-                    SettingsDivider()
+                    ForEach(Self.styles, id: \.self) { style in
+                        CloudPromptRow(
+                            title: style.label,
+                            builtIn: CloudPrompts.polish(for: style) ?? "",
+                            text: Binding(
+                                get: { polishPrompts[style] ?? "" },
+                                set: { polishPrompts[style] = $0; settings.setPolishPrompt($0, for: style) }
+                            )
+                        )
+                        SettingsDivider()
+                    }
                     CloudPromptRow(title: String(localized: "Translate ({target_language} is the language)"), builtIn: CloudPrompts.translate, text: $translatePrompt)
                 }
             }
@@ -356,8 +326,6 @@ struct LanguageModelSettingsPage: View {
         .onChange(of: url) { _, value in settings.modelURL = value }
         .onChange(of: key) { _, value in settings.modelKey = value }
         .onChange(of: model) { _, value in settings.modelName = value }
-        .onChange(of: autoPolish) { _, value in settings.autoPolish = value }
-        .onChange(of: polishPrompt) { _, value in settings.polishPrompt = value }
         .onChange(of: translatePrompt) { _, value in settings.translatePrompt = value }
     }
 }

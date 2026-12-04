@@ -968,7 +968,7 @@ final class KeyboardLocalDictation {
                 ).run(
                     heard.text,
                     translationSource: KeyboardCloud.translationSource(for: heard),
-                    refine: KeyboardCloud.refine { polished = $0 }
+                    refine: KeyboardCloud.refine(style: preferences.style) { polished = $0 }
                 )
                 guard !steps.formatted.isEmpty else { return }
                 let resultID = UUID().uuidString
@@ -1111,7 +1111,7 @@ final class KeyboardLocalDictation {
                     : await pipeline.run(
                         heard,
                         translationSource: KeyboardCloud.translationSource(for: cloudHeard),
-                        refine: KeyboardCloud.refine { polished = $0 }
+                        refine: KeyboardCloud.refine(style: preferences.style) { polished = $0 }
                     )
                 let translated = steps.translated
                 let text = steps.formatted

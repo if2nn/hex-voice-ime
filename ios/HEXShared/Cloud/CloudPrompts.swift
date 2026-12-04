@@ -6,7 +6,7 @@ import Foundation
 /// (https://github.com/EricWay1024/typelessless, MIT, Copyright (c) 2026 Yuhang Wei), and
 /// `selfCorrection` and `translate` are from GhostType's prompt library
 /// (https://github.com/never13254/GhostType, MIT, Copyright (c) 2026 GhostType Contributors);
-/// see `ios/THIRD_PARTY_PROMPTS.md`. `layout` and `edit` are this app's own.
+/// see `ios/THIRD_PARTY_PROMPTS.md`. `layout`, `notes` and `edit` are this app's own.
 nonisolated enum CloudPrompts {
     /// How much Polish may change, from punctuation only to a rewrite.
     enum PolishLevel: String, CaseIterable, Identifiable, Sendable {
@@ -28,6 +28,23 @@ nonisolated enum CloudPrompts {
 
         /// Levels that drop false starts also get the rule for which version to keep.
         var mergesCorrections: Bool { self != .light }
+    }
+
+    /// How much the language model may change in each of the bar's styles: Verbatim is left
+    /// as heard and never reaches it.
+    static func level(for style: DictationStyle) -> PolishLevel? {
+        switch style {
+        case .polished: .tidy
+        case .casual: .standard
+        case .notes: .tidy
+        case .verbatim: nil
+        }
+    }
+
+    /// The system prompt of the bar's `style`; nil for Verbatim.
+    static func polish(for style: DictationStyle) -> String? {
+        guard let level = level(for: style) else { return nil }
+        return style == .notes ? polish(level) + "\n\n" + notes : polish(level)
     }
 
     /// Polish's whole system prompt at `level`.
@@ -185,6 +202,14 @@ nonisolated enum CloudPrompts {
       the sentence that introduces it. Do not make a list of anything the speaker did not
       enumerate.
     - Plain text only: no Markdown headings, bold, or code fences.
+    """#
+
+    static let notes = #"""
+    Notes layout (this style only; it moves no words and adds none):
+    - One point per line. A dictation with several points becomes a list, each line starting
+      with "- "; steps or anything the speaker counted stay a numbered list.
+    - A single point stays one plain line, with no list marker.
+    - Drop the sentence-final period of a list line; keep question marks.
     """#
 
     /// `{target_language}` is the language's English name and code.

@@ -7346,6 +7346,16 @@
           }
         }
       }
+    },
+    "The keyboard's style decides the cleanup: Polished, Casual and Notes go through this model, Verbatim is inserted as heard. The ✦ button changes the last dictation as you tell it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "键盘上的风格决定怎么整理：精修、随意、笔记会交给这个模型整理，原样则按听到的直接输入。✦ 按钮用来按你说的话修改上一段。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

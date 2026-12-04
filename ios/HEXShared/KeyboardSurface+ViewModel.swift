@@ -351,8 +351,6 @@ final class KeyboardViewModel: ObservableObject {
     var onTranslationToggled: ((Bool) -> Void)?
     /// The language model is working on the field's text (Polish, Translate, Edit).
     @Published var cloudBusy = false
-    /// The bar's Polish: the language model cleans up the last dictation.
-    var onPolishLast: (() -> Void)?
     /// The language tray's Translate last: the last dictation into the target language.
     var onTranslateLast: (() -> Void)?
     /// The bar's Edit: the next dictation is an instruction that changes the last one.

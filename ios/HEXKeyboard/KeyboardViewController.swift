@@ -746,10 +746,6 @@ final class KeyboardViewController: UIInputViewController {
             self?.languageSignature = nil
             self?.syncLanguageState()
         }
-        viewModel.onPolishLast = { [weak self] in
-            guard let self else { return }
-            self.rework("polished", target: self.reworkTarget()) { try await LanguageModelClient.polish($0) }
-        }
         viewModel.onTranslateLast = { [weak self] in
             guard let self else { return }
             let target = DictationTranslationSettings().targetLanguage

@@ -113,14 +113,22 @@ final class CloudTests: XCTestCase {
         XCTAssertTrue(CloudPrompts.translate.contains("{target_language}"))
     }
 
-    func testPolishPromptFollowsTheLevelUntilItIsYourOwn() {
+    func testTheStyleDecidesTheCleanupAndVerbatimNeverReachesTheModel() {
         let settings = CloudSettings(defaults: defaults)
-        XCTAssertEqual(settings.polishPrompt, CloudPrompts.polish(.standard))
-        settings.polishLevel = .rewrite
-        XCTAssertEqual(settings.polishPrompt, CloudPrompts.polish(.rewrite))
-        settings.polishPrompt = "mine"
-        settings.polishLevel = .light
-        XCTAssertEqual(settings.polishPrompt, "mine")
+        settings.modelName = "m"
+        XCTAssertNil(settings.polishPrompt(for: .verbatim))
+        XCTAssertFalse(settings.polishes(.verbatim))
+        for style in [DictationStyle.polished, .casual, .notes] {
+            XCTAssertTrue(settings.polishes(style), "\(style)")
+            XCTAssertEqual(settings.polishPrompt(for: style), CloudPrompts.polish(for: style))
+        }
+        XCTAssertTrue(CloudPrompts.polish(for: .notes)?.contains("One point per line") == true)
+        XCTAssertFalse(CloudPrompts.polish(for: .polished)?.contains("One point per line") == true)
+        settings.setPolishPrompt("mine", for: .casual)
+        XCTAssertEqual(settings.polishPrompt(for: .casual), "mine")
+        XCTAssertEqual(settings.polishPrompt(for: .polished), CloudPrompts.polish(for: .polished), "each style its own")
+        settings.modelName = ""
+        XCTAssertFalse(settings.polishes(.polished), "no model: the iPhone's own formatting")
     }
 
     // MARK: Settings
