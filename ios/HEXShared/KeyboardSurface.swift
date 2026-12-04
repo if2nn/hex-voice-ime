@@ -577,7 +577,7 @@ struct KeyboardSurfaceView: View {
     }
 
     var body: some View {
-        let showsMore = model.activeTray == .moreLanguages
+        let showsMore = model.activeTray == .moreLanguages || (model.showsClipboard && !isStageActive)
         // The top row spans the bar, its controls reaching the screen's edges;
         // everything under it keeps the surface's side inset.
         VStack(spacing: 2) {
@@ -590,7 +590,10 @@ struct KeyboardSurfaceView: View {
                 .opacity(showsMore ? 0 : 1)
                 .allowsHitTesting(!showsMore)
                 .accessibilityHidden(showsMore)
-                if showsMore {
+                if model.showsClipboard && !isStageActive {
+                    clipboardPanel(palette: palette)
+                        .transition(.opacity)
+                } else if showsMore {
                     moreLanguagesGrid(palette: palette)
                         .transition(.opacity)
                 }
@@ -704,6 +707,11 @@ struct KeyboardSurfaceView: View {
                 .accessibilityLabel("Working")
         } else {
             reworkButton("sparkles", label: String(localized: "Edit by voice"), palette: p) { model.onVoiceEdit?() }
+            reworkButton(
+                model.showsClipboard ? "keyboard.chevron.compact.down" : "doc.on.clipboard",
+                label: String(localized: "Clipboard"),
+                palette: p
+            ) { model.onClipboardToggle?() }
         }
     }
 
@@ -1224,6 +1232,60 @@ struct KeyboardSurfaceView: View {
 
     /// Every other language Apple Speech has, in place of the keys; a tap picks it, which puts
     /// it on the switch.
+    /// The clipboard panel, in the bar's lower rows: a tap types an item, the pin keeps it at
+    /// the top until unpinned, ✕ removes it.
+    private func clipboardPanel(palette p: KeyboardChromePalette) -> some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVStack(spacing: 5) {
+                if model.clipboardItems.isEmpty {
+                    Text("Nothing copied yet. What you copy shows here when the keyboard opens.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(p.textMuted)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 28)
+                }
+                ForEach(model.clipboardItems) { item in
+                    HStack(spacing: 2) {
+                        Button {
+                            model.onKeyFeedback?()
+                            model.onClipboardInsert?(item)
+                        } label: {
+                            Text(item.text.trimmingCharacters(in: .whitespacesAndNewlines))
+                                .font(.system(size: 14))
+                                .foregroundStyle(p.textBase)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.leading, 10)
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        clipboardRowButton(item.pinned ? "pin.fill" : "pin", ink: item.pinned ? p.textBase : p.textMuted,
+                                           label: item.pinned ? "Unpin" : "Pin") { model.onClipboardPin?(item) }
+                        clipboardRowButton("xmark", ink: p.textMuted, label: "Remove") { model.onClipboardRemove?(item) }
+                    }
+                    .frame(minHeight: 34)
+                    .background(p.keyFill, in: RoundedRectangle(cornerRadius: HexTheme.controlRadius, style: .continuous))
+                }
+            }
+        }
+    }
+
+    private func clipboardRowButton(_ symbol: String, ink: Color, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button {
+            model.onKeyFeedback?()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(ink)
+                .frame(width: 32, height: 34)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
     private func moreLanguagesGrid(palette p: KeyboardChromePalette) -> some View {
         let names = DictationLanguageSwitch.nativeNames(for: model.languageChoices + model.moreLanguages)
         return ScrollView(.vertical, showsIndicators: false) {

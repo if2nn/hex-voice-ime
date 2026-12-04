@@ -152,6 +152,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        viewModel.showsClipboard = false
+        takeClipboard()
         reportFullAccess(force: true)
         isRetired = false
         autoStartPending = true
@@ -787,6 +789,26 @@ final class KeyboardViewController: UIInputViewController {
             ])
             self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
         }
+        viewModel.onClipboardToggle = { [weak self] in
+            guard let self else { return }
+            if self.viewModel.showsClipboard {
+                self.viewModel.showsClipboard = false
+            } else {
+                self.takeClipboard()
+                self.viewModel.clipboardItems = ClipboardStore().items()
+                self.viewModel.showsClipboard = true
+            }
+        }
+        viewModel.onClipboardInsert = { [weak self] item in
+            self?.textDocumentProxy.insertText(item.text)
+            self?.observeDictationEdits(fromKeys: true)
+        }
+        viewModel.onClipboardPin = { [weak self] item in
+            self?.viewModel.clipboardItems = ClipboardStore().setPinned(!item.pinned, id: item.id)
+        }
+        viewModel.onClipboardRemove = { [weak self] item in
+            self?.viewModel.clipboardItems = ClipboardStore().remove(id: item.id)
+        }
         viewModel.onClearAll = { [weak self] in self?.clearField() }
         viewModel.onUndoClear = { [weak self] in self?.undoClear() }
         viewModel.onInsertText = { [weak self] text in
@@ -1193,6 +1215,25 @@ final class KeyboardViewController: UIInputViewController {
         guard hasFullAccess, now - Self.lastJournalPush > 3600 else { return }
         Self.lastJournalPush = now
         Task.detached(priority: .utility) { await VoiceJournal().pushPending() }
+    }
+
+    // MARK: - Clipboard
+
+    /// The `UIPasteboard.changeCount` already in the clipboard panel's history.
+    private static let takenClipboardKey = "clipboard.takenChange"
+
+    /// What was copied since the keyboard last looked joins the clipboard panel's history: once
+    /// per copy, since each read from another app asks "Allow Paste" while Settings › Apps ›
+    /// Hex › Paste from Other Apps is Ask. Needs Full Access, as the clipboard does.
+    private func takeClipboard() {
+        guard hasFullAccess else { return }
+        let pasteboard = UIPasteboard.general
+        let defaults = UserDefaults(suiteName: KeyboardBridge.appGroup)
+        let change = pasteboard.changeCount
+        guard defaults?.object(forKey: Self.takenClipboardKey) as? Int != change else { return }
+        defaults?.set(change, forKey: Self.takenClipboardKey)
+        guard let text = KeyboardClipboardTracker.read(pasteboard) else { return }
+        ClipboardStore().add(text)
     }
 
     // MARK: - Clear all

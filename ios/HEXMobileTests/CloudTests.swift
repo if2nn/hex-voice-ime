@@ -131,6 +131,33 @@ final class CloudTests: XCTestCase {
         XCTAssertFalse(settings.polishes(.polished), "no model: the iPhone's own formatting")
     }
 
+    // MARK: Clipboard
+
+    func testTheClipboardKeepsPinnedItemsAndBoundsTheRest() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let store = ClipboardStore(file: folder.appendingPathComponent("clipboard.json"))
+        let start = date(4, 9)
+        store.add("first", at: start)
+        store.add("second", at: start.addingTimeInterval(1))
+        XCTAssertEqual(store.items().map(\.text), ["second", "first"], "newest first")
+        store.add("first", at: start.addingTimeInterval(2))
+        XCTAssertEqual(store.items().map(\.text), ["first", "second"], "copied again: to the top, once")
+        store.add("  \n", at: start)
+        XCTAssertEqual(store.items().count, 2, "nothing to keep")
+
+        let second = try XCTUnwrap(store.items().first { $0.text == "second" })
+        store.setPinned(true, id: second.id, at: start.addingTimeInterval(3))
+        for index in 0..<(ClipboardStore.historyLimit + 5) {
+            store.add("copy \(index)", at: start.addingTimeInterval(10 + Double(index)))
+        }
+        let items = store.items()
+        XCTAssertEqual(items.first?.text, "second", "pinned first")
+        XCTAssertEqual(items.filter { !$0.pinned }.count, ClipboardStore.historyLimit)
+        XCTAssertFalse(items.contains { $0.text == "first" }, "the oldest unpinned went")
+        XCTAssertEqual(store.clearHistory().map(\.text), ["second"])
+        XCTAssertEqual(store.remove(id: second.id), [])
+    }
+
     // MARK: Settings
 
     func testTheBarsPunctuationIsYoursOneKeyAMark() {

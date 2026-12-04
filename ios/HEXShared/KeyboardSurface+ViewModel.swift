@@ -317,6 +317,9 @@ final class KeyboardViewModel: ObservableObject {
     @Published var showsEmojiKey = true
     /// The bar's punctuation keys, yours from Settings › Keyboard.
     @Published var barPunctuation = CloudSettings.punctuationKeys(CloudSettings.defaultBarPunctuation)
+    /// The clipboard panel is open in the bar's lower rows.
+    @Published var showsClipboard = false
+    @Published var clipboardItems: [ClipboardItem] = []
     /// A swipe up on delete just cleared the field: the key undoes it for a few seconds.
     @Published var offersUndoClear = false
     /// A finished dictation the keyboard didn't insert by itself (it missed its moment, or
@@ -371,6 +374,11 @@ final class KeyboardViewModel: ObservableObject {
     /// The dictation bar's emoji key: the full keyboard's emoji panel opens in its place.
     var onEmojiTap: (() -> Void)?
     var onDelete: (() -> Void)?
+    /// The bar's clipboard button: the panel opens (and takes what was just copied) or closes.
+    var onClipboardToggle: (() -> Void)?
+    var onClipboardInsert: ((ClipboardItem) -> Void)?
+    var onClipboardPin: ((ClipboardItem) -> Void)?
+    var onClipboardRemove: ((ClipboardItem) -> Void)?
     /// The delete key swiped up: everything in the field goes.
     var onClearAll: (() -> Void)?
     /// The delete key tapped while it offers Undo, after a clear.
