@@ -14,6 +14,8 @@ struct NineKeyView: View {
     var onNextKeyboard: (() -> Void)?
 
     static let height: CGFloat = 276
+    /// The bottom row's keys either side of space.
+    private static let smallKey: CGFloat = 46
     private static let stripHeight: CGFloat = 46
     private static let gap: CGFloat = 6
     private static let letters = ["分词", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"]
@@ -39,7 +41,9 @@ struct NineKeyView: View {
                         functionButton(model.showsNumbers ? "拼" : "123", label: model.showsNumbers ? "拼音" : "数字") {
                             model.showsNumbers.toggle()
                         }
+                        .frame(width: Self.smallKey)
                         functionButton(symbol: "mic.fill", label: "听写") { onBar() }
+                            .frame(width: Self.smallKey)
                         Button {
                             onFeedback()
                             if model.isComposing { model.pickFirst() } else { model.enter(model.showsNumbers ? "0" : " ") }
@@ -47,19 +51,24 @@ struct NineKeyView: View {
                             keyFace(model.showsNumbers && !model.isComposing ? "0" : (model.isComposing ? "选定" : "空格"), fill: key, size: 15)
                         }
                         .buttonStyle(NineKeyPress())
-                        .layoutPriority(1)
                         .accessibilityLabel(model.isComposing ? "选定" : "空格")
                         functionButton("英", label: "英文键盘") { onEnglish() }
+                            .frame(width: Self.smallKey)
                     }
                 }
+                // Delete and the comma are a row each, return the two rows under them.
+                GeometryReader { column in
+                let row = max(0, (column.size.height - 3 * Self.gap) / 4)
                 VStack(spacing: Self.gap) {
                     RepeatingKey(action: { onFeedback(); model.delete() }) {
                         keyFace(symbol: "delete.left", fill: functionKey)
                     }
+                    .frame(height: row)
                     .accessibilityLabel("删除")
                     functionButton(model.isComposing ? "重输" : "，", label: model.isComposing ? "重输" : "逗号") {
                         if model.isComposing { model.clear() } else { model.enter("，") }
                     }
+                    .frame(height: row)
                     Button {
                         onFeedback()
                         if model.isComposing { model.enterLetters() } else { onReturn() }
@@ -68,8 +77,8 @@ struct NineKeyView: View {
                     }
                     .buttonStyle(NineKeyPress())
                     .frame(maxHeight: .infinity)
-                    .layoutPriority(1)
                     .accessibilityLabel(model.isComposing ? "确认" : returnTitle)
+                }
                 }
                 .frame(width: 62)
             }

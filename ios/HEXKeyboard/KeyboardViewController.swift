@@ -145,6 +145,10 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         reportFullAccess(force: true)
+        // The nine-key keyboard is drawn for light or dark when it opens; redraw it when that changes.
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: KeyboardViewController, _: UITraitCollection) in
+            if let model = self.nineKeyModel { self.nineKey?.rootView = self.nineKeyView(model) }
+        }
         // Before any typing log starts: the keyboard may update before Hex is opened.
         TypingLogSettings().turnOffOnce()
         KeyboardLocalDictation.allowHapticsWhileRecording()
@@ -357,6 +361,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        if let nineKeyModel { nineKey?.rootView = nineKeyView(nineKeyModel) }
         if isShown || isRetired { Self.onScreen.moved(keyboardID, to: currentDocument) }
         updateKeyboardTraits()
         followTypingLogField()

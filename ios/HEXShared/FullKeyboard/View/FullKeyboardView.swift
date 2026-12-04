@@ -564,7 +564,8 @@ final class FullKeyboardView: UIView {
     /// With two or more languages the space bar names the keyboard's; otherwise, with Full
     /// Access, the dictation language's.
     private func refreshSpaceLabel() {
-        plane.spaceLabel = languages.spaceLabel ?? (model.hasFullAccess ? model.languageSummary : nil)
+        // No dictation language on space: beside the 中 key it read as the keyboard's own.
+        plane.spaceLabel = languages.spaceLabel
     }
 
     /// Settings › Labs › Emoji shortcodes, in the App Group: cached for the strip, and
