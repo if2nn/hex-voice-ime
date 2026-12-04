@@ -3513,7 +3513,9 @@ final class FullKeyboardSettingsTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = FullKeyboardSettings(defaults: defaults)
 
-        XCTAssertTrue(settings.isEnabled)
+        // The dictation bar is this build's default; the full keyboard is the choice.
+        XCTAssertFalse(settings.isEnabled)
+        settings.isEnabled = true
         XCTAssertTrue(settings.autocorrect)
 
         settings.applyLaunchArguments(["HEX"])
@@ -3605,8 +3607,8 @@ final class FullKeyboardSettingsTests: XCTestCase {
     }
 
     /// Without Full Access the keyboard reads no App Group: the full keyboard, which types.
-    func testNoAppGroupReadsAsFullKeyboard() {
-        XCTAssertTrue(FullKeyboardSettings(defaults: nil).isEnabled)
+    func testNoAppGroupReadsAsDictationBar() {
+        XCTAssertFalse(FullKeyboardSettings(defaults: nil).isEnabled)
     }
 
     /// Swipe typing and Emoji are on by default: an unset key (a fresh install, or a tester
