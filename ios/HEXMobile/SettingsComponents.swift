@@ -21,6 +21,9 @@ enum HexLayout {
 
 /// The home screen's four settings pages.
 enum SettingsPage: String, Hashable, CaseIterable {
+    case speech
+    case assistant
+    case journal
     case dictation
     case keyboard
     case privacy
@@ -28,6 +31,9 @@ enum SettingsPage: String, Hashable, CaseIterable {
 
     var title: String {
         switch self {
+        case .speech: String(localized: "Speech service")
+        case .assistant: String(localized: "Language model")
+        case .journal: String(localized: "Journal")
         case .dictation: String(localized: "Dictation")
         case .keyboard: String(localized: "Keyboard")
         case .privacy: String(localized: "Privacy")
@@ -37,6 +43,9 @@ enum SettingsPage: String, Hashable, CaseIterable {
 
     var icon: String {
         switch self {
+        case .speech: "mic"
+        case .assistant: "sparkles"
+        case .journal: "calendar"
         case .dictation: "waveform"
         case .keyboard: "keyboard"
         case .privacy: "lock"

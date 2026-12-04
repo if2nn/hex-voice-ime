@@ -476,6 +476,12 @@ struct ContentView: View {
     @ViewBuilder
     private func settingsPage(_ page: SettingsPage) -> some View {
         switch page {
+        case .speech:
+            SpeechServiceSettingsPage()
+        case .assistant:
+            LanguageModelSettingsPage()
+        case .journal:
+            JournalSettingsPage()
         case .dictation:
             DictationSettingsPage(dictation: dictation, opensAtSpeechModel: dictationOpensAtSpeechModel)
         case .keyboard:

@@ -1,0 +1,541 @@
+import SwiftUI
+
+// MARK: - Rows
+
+/// A labelled text field in a settings card; `secret` hides a key until tapped.
+private struct CloudFieldRow: View {
+    let title: String
+    var prompt = ""
+    var secret = false
+    @Binding var text: String
+    @State private var reveals = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.footnote)
+                .foregroundStyle(HexTheme.textMuted)
+            HStack(spacing: 8) {
+                Group {
+                    if secret && !reveals {
+                        SecureField(prompt, text: $text)
+                    } else {
+                        TextField(prompt, text: $text)
+                    }
+                }
+                .font(.body)
+                .foregroundStyle(HexTheme.textBase)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(secret ? .asciiCapable : .default)
+                if secret {
+                    Button {
+                        reveals.toggle()
+                    } label: {
+                        Image(systemName: reveals ? "eye.slash" : "eye")
+                            .foregroundStyle(HexTheme.textMuted)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(reveals ? String(localized: "Hide") : String(localized: "Show"))
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// A multi-line prompt editor with a button back to the built-in text.
+private struct CloudPromptRow: View {
+    let title: String
+    let builtIn: String
+    @Binding var text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title)
+                    .font(.footnote)
+                    .foregroundStyle(HexTheme.textMuted)
+                Spacer()
+                if text != builtIn {
+                    Button(String(localized: "Use built-in")) { text = builtIn }
+                        .font(.footnote)
+                }
+            }
+            TextEditor(text: $text)
+                .font(.footnote.monospaced())
+                .foregroundStyle(HexTheme.textBase)
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 140, maxHeight: 260)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+}
+
+/// A button that runs a check and shows what came back under it.
+private struct CloudCheckRow: View {
+    let title: String
+    let run: () async throws -> String
+    @State private var running = false
+    @State private var result: String?
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                running = true
+                result = nil
+                Task {
+                    do {
+                        result = try await run()
+                        failed = false
+                    } catch {
+                        result = error.localizedDescription
+                        failed = true
+                    }
+                    running = false
+                }
+            } label: {
+                HStack {
+                    Text(title)
+                    Spacer()
+                    if running { ProgressView().controlSize(.small) }
+                }
+            }
+            .disabled(running)
+            if let result {
+                Text(result)
+                    .font(.footnote)
+                    .foregroundStyle(failed ? Color.red : HexTheme.textMuted)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+}
+
+private struct CloudNote: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(HexTheme.textMuted)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 2)
+    }
+}
+
+private extension SpeechProvider {
+    var label: String {
+        switch self {
+        case .soniox: "Soniox"
+        case .openAI: String(localized: "OpenAI-compatible")
+        case .onDevice: String(localized: "On this iPhone")
+        }
+    }
+}
+
+private extension CloudPrompts.PolishLevel {
+    var label: String {
+        switch self {
+        case .light: String(localized: "Light")
+        case .standard: String(localized: "Standard")
+        case .tidy: String(localized: "Tidy")
+        case .rewrite: String(localized: "Rewrite")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .light: String(localized: "Punctuation, and um and uh removed")
+        case .standard: String(localized: "Also removes filler words, repeats and false starts")
+        case .tidy: String(localized: "Also merges restatements and reorders for clarity")
+        case .rewrite: String(localized: "Rewrites into clean prose and fixes misheard words")
+        }
+    }
+}
+
+private extension TranslationProvider {
+    var label: String {
+        switch self {
+        case .soniox: String(localized: "Soniox (as you speak)")
+        case .languageModel: String(localized: "Language model")
+        }
+    }
+}
+
+// MARK: - Speech service
+
+/// Settings › Speech service: who turns the keyboard's recording into words, and its key.
+struct SpeechServiceSettingsPage: View {
+    private let settings = CloudSettings()
+    @State private var provider = CloudSettings().speechProvider
+    @State private var sonioxKey = CloudSettings().sonioxKey
+    @State private var sonioxModel = CloudSettings().sonioxModel
+    @State private var sonioxEndpoint = CloudSettings().sonioxEndpoint
+    @State private var hints = CloudSettings().languageHintsText
+    @State private var speechURL = CloudSettings().speechURL
+    @State private var speechKey = CloudSettings().speechKey
+    @State private var speechModel = CloudSettings().speechModel
+    @State private var speechPrompt = CloudSettings().speechPrompt
+
+    var body: some View {
+        SettingsPageScaffold(title: "Speech service") {
+            SettingsCard {
+                SettingsSegments(items: SpeechProvider.allCases, selected: provider, label: \.label) {
+                    provider = $0
+                    settings.speechProvider = $0
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+            }
+            switch provider {
+            case .soniox:
+                CloudNote(text: String(localized: "Audio goes to Soniox while you speak, and the words appear as it hears them. Without a key the keyboard uses this iPhone's recognition."))
+                SettingsCard {
+                    CloudFieldRow(title: String(localized: "API key"), secret: true, text: $sonioxKey)
+                    SettingsDivider()
+                    CloudFieldRow(title: String(localized: "Model"), prompt: CloudSettings.defaultSonioxModel, text: $sonioxModel)
+                    SettingsDivider()
+                    CloudFieldRow(title: String(localized: "Languages you speak (codes, most used first)"), prompt: CloudSettings.defaultLanguageHints, text: $hints)
+                    SettingsDivider()
+                    CloudFieldRow(title: String(localized: "Address"), prompt: CloudSettings.defaultSonioxEndpoint, text: $sonioxEndpoint)
+                }
+                SettingsCard {
+                    CloudCheckRow(title: String(localized: "Check the connection")) {
+                        try await CloudChecks.soniox()
+                    }
+                }
+            case .openAI:
+                CloudNote(text: String(localized: "The recording is uploaded when you stop, to any service with OpenAI's /audio/transcriptions (OpenAI, Groq, SiliconFlow, your own Whisper server). Words appear after you stop."))
+                SettingsCard {
+                    CloudFieldRow(title: String(localized: "Address"), prompt: CloudSettings.defaultSpeechURL, text: $speechURL)
+                    SettingsDivider()
+                    CloudFieldRow(title: String(localized: "API key"), secret: true, text: $speechKey)
+                    SettingsDivider()
+                    CloudFieldRow(title: String(localized: "Model"), prompt: CloudSettings.defaultSpeechModel, text: $speechModel)
+                    SettingsDivider()
+                    CloudFieldRow(title: String(localized: "Languages you speak (codes, most used first)"), prompt: CloudSettings.defaultLanguageHints, text: $hints)
+                    SettingsDivider()
+                    CloudFieldRow(title: String(localized: "Hint for the model (optional)"), text: $speechPrompt)
+                }
+                SettingsCard {
+                    CloudCheckRow(title: String(localized: "Check the connection")) {
+                        try await CloudChecks.transcription()
+                    }
+                }
+            case .onDevice:
+                CloudNote(text: String(localized: "Nothing leaves this iPhone. Choose the speech model in Dictation."))
+            }
+            if let failure = CloudStatus.last() {
+                SettingsSectionHeader(title: "Last problem")
+                SettingsCard {
+                    Text("\(failure.at.formatted(date: .abbreviated, time: .shortened))  \(failure.message)")
+                        .font(.footnote)
+                        .foregroundStyle(HexTheme.textMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .onChange(of: sonioxKey) { _, value in settings.sonioxKey = value }
+        .onChange(of: sonioxModel) { _, value in settings.sonioxModel = value }
+        .onChange(of: sonioxEndpoint) { _, value in settings.sonioxEndpoint = value }
+        .onChange(of: hints) { _, value in settings.languageHintsText = value }
+        .onChange(of: speechURL) { _, value in settings.speechURL = value }
+        .onChange(of: speechKey) { _, value in settings.speechKey = value }
+        .onChange(of: speechModel) { _, value in settings.speechModel = value }
+        .onChange(of: speechPrompt) { _, value in settings.speechPrompt = value }
+    }
+}
+
+// MARK: - Language model
+
+/// Settings › Language model: the OpenAI-compatible model behind Polish, Translate and Edit by
+/// voice, and what each is told.
+struct LanguageModelSettingsPage: View {
+    private let settings = CloudSettings()
+    @State private var url = CloudSettings().modelURL
+    @State private var key = CloudSettings().modelKey
+    @State private var model = CloudSettings().modelName
+    @State private var level = CloudSettings().polishLevel
+    @State private var autoPolish = CloudSettings().autoPolish
+    @State private var polishPrompt = CloudSettings().polishPrompt
+    @State private var translator = CloudSettings().translationProvider
+    @State private var translatePrompt = CloudSettings().translatePrompt
+    @State private var showsPrompts = false
+
+    var body: some View {
+        SettingsPageScaffold(title: "Language model") {
+            CloudNote(text: String(localized: "Any service with OpenAI's /chat/completions. The text you polish, translate or edit is sent to it."))
+            SettingsCard {
+                CloudFieldRow(title: String(localized: "Address"), prompt: CloudSettings.defaultModelURL, text: $url)
+                SettingsDivider()
+                CloudFieldRow(title: String(localized: "API key"), secret: true, text: $key)
+                SettingsDivider()
+                CloudFieldRow(title: String(localized: "Model"), prompt: "gpt-4o-mini", text: $model)
+            }
+            SettingsCard {
+                CloudCheckRow(title: String(localized: "Try Polish on a sample")) {
+                    try await LanguageModelClient.polish("嗯那个我们明天下午三点开会不对是四点然后 deadline 是周五")
+                }
+            }
+
+            SettingsSectionHeader(title: "Polish")
+            SettingsCard {
+                SettingsSegments(items: CloudPrompts.PolishLevel.allCases, selected: level, label: \.label) { picked in
+                    // A level picked while its built-in prompt shows takes the new level's.
+                    let custom = polishPrompt != CloudPrompts.polish(level)
+                    level = picked
+                    settings.polishLevel = picked
+                    if !custom { polishPrompt = CloudPrompts.polish(picked) }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+                CloudNote(text: level.detail)
+                    .padding(.vertical, 8)
+                SettingsDivider()
+                SettingsToggleRow(
+                    title: String(localized: "Polish every dictation"),
+                    detail: String(localized: "Off: tap Polish in the keyboard when you want it"),
+                    isOn: $autoPolish
+                )
+            }
+
+            SettingsSectionHeader(title: "Translate")
+            SettingsCard {
+                SettingsSegments(items: TranslationProvider.allCases, selected: translator, label: \.label) {
+                    translator = $0
+                    settings.translationProvider = $0
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                CloudNote(text: String(localized: "Soniox translates only while Soniox is the speech service; otherwise the language model does. Pick the language in the keyboard's language row."))
+                    .padding(.bottom, 8)
+            }
+
+            SettingsCard {
+                Button {
+                    showsPrompts.toggle()
+                } label: {
+                    SettingsLinkLabel(
+                        title: String(localized: "Prompts"),
+                        icon: "text.quote",
+                        trailingIcon: showsPrompts ? "chevron.up" : "chevron.down"
+                    )
+                }
+                .buttonStyle(.plain)
+                if showsPrompts {
+                    SettingsDivider()
+                    CloudPromptRow(title: String(localized: "Polish"), builtIn: CloudPrompts.polish(level), text: $polishPrompt)
+                    SettingsDivider()
+                    CloudPromptRow(title: String(localized: "Translate ({target_language} is the language)"), builtIn: CloudPrompts.translate, text: $translatePrompt)
+                }
+            }
+        }
+        .onChange(of: url) { _, value in settings.modelURL = value }
+        .onChange(of: key) { _, value in settings.modelKey = value }
+        .onChange(of: model) { _, value in settings.modelName = value }
+        .onChange(of: autoPolish) { _, value in settings.autoPolish = value }
+        .onChange(of: polishPrompt) { _, value in settings.polishPrompt = value }
+        .onChange(of: translatePrompt) { _, value in settings.translatePrompt = value }
+    }
+}
+
+// MARK: - Journal
+
+/// Settings › Journal: what the keyboard dictated, by day, with export, the webhook and
+/// kept recordings.
+struct JournalSettingsPage: View {
+    private let settings = CloudSettings()
+    private let journal = VoiceJournal()
+    @State private var days: [String] = []
+    @State private var webhookURL = CloudSettings().webhookURL
+    @State private var webhookAuthorization = CloudSettings().webhookAuthorization
+    @State private var webhookAuto = CloudSettings().webhookAuto
+    @State private var keepsAudio = CloudSettings().keepsAudio
+    @State private var audioDays = CloudSettings().audioDays
+
+    var body: some View {
+        SettingsPageScaffold(title: "Journal") {
+            CloudNote(text: String(localized: "Everything you dictate with the keyboard is kept on this iPhone, by day."))
+            SettingsCard {
+                if days.isEmpty {
+                    Text("Nothing dictated yet")
+                        .foregroundStyle(HexTheme.textMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                }
+                ForEach(Array(days.enumerated()), id: \.element) { index, day in
+                    if index > 0 { SettingsDivider() }
+                    NavigationLink {
+                        JournalDayPage(day: day, journal: journal) { reload() }
+                    } label: {
+                        SettingsLinkLabel(title: "\(day)  ·  \(journal.entries(on: day).count)", icon: "calendar")
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            SettingsSectionHeader(title: "Webhook")
+            SettingsCard {
+                CloudFieldRow(title: String(localized: "Address"), prompt: "https://", text: $webhookURL)
+                SettingsDivider()
+                CloudFieldRow(title: String(localized: "Authorization header (optional)"), prompt: "Bearer …", secret: true, text: $webhookAuthorization)
+                SettingsDivider()
+                SettingsToggleRow(
+                    title: String(localized: "Send each finished day"),
+                    detail: String(localized: "Sent the next time you open the app or use the keyboard, not at a set hour"),
+                    isOn: $webhookAuto
+                )
+                SettingsDivider()
+                CloudCheckRow(title: String(localized: "Send today now")) {
+                    let today = journal.day(of: Date())
+                    try await journal.push(today)
+                    return String(localized: "Sent \(journal.entries(on: today).count) dictations")
+                }
+            }
+
+            SettingsSectionHeader(title: "Recordings")
+            SettingsCard {
+                SettingsToggleRow(
+                    title: String(localized: "Keep recordings"),
+                    detail: String(localized: "About 2 MB a minute; off keeps the text only"),
+                    isOn: $keepsAudio
+                )
+                if keepsAudio {
+                    SettingsDivider()
+                    Stepper(value: $audioDays, in: 1...90) {
+                        Text("Delete after \(audioDays) days")
+                            .foregroundStyle(HexTheme.textBase)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                }
+            }
+        }
+        .onAppear { reload() }
+        .onChange(of: webhookURL) { _, value in settings.webhookURL = value }
+        .onChange(of: webhookAuthorization) { _, value in settings.webhookAuthorization = value }
+        .onChange(of: webhookAuto) { _, value in settings.webhookAuto = value }
+        .onChange(of: keepsAudio) { _, value in settings.keepsAudio = value }
+        .onChange(of: audioDays) { _, value in settings.audioDays = value }
+    }
+
+    private func reload() {
+        days = journal.days()
+    }
+}
+
+/// One day's dictations, with its export and its webhook push.
+private struct JournalDayPage: View {
+    let day: String
+    let journal: VoiceJournal
+    let changed: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var entries: [JournalEntry] = []
+    @State private var confirmsDelete = false
+
+    var body: some View {
+        SettingsPageScaffold(title: LocalizedStringKey(day)) {
+            SettingsCard {
+                HStack(spacing: 0) {
+                    ForEach(VoiceJournal.ExportFormat.allCases, id: \.self) { format in
+                        if let url = journal.exportFile(on: day, format: format) {
+                            ShareLink(item: url) {
+                                Label(format.rawValue.uppercased(), systemImage: "square.and.arrow.up")
+                                    .font(.subheadline)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                            }
+                        }
+                    }
+                }
+                SettingsDivider()
+                CloudCheckRow(title: String(localized: "Send to the webhook")) {
+                    try await journal.push(day)
+                    return String(localized: "Sent \(entries.count) dictations")
+                }
+            }
+            SettingsCard {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    if index > 0 { SettingsDivider() }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(entry.at.formatted(date: .omitted, time: .shortened) + "  ·  " + entry.provider + (entry.steps.map { "  ·  " + $0.joined(separator: ", ") } ?? ""))
+                            .font(.caption)
+                            .foregroundStyle(HexTheme.textMuted)
+                        Text(entry.text)
+                            .foregroundStyle(HexTheme.textBase)
+                            .textSelection(.enabled)
+                        if let raw = entry.raw, raw != entry.text {
+                            Text(raw)
+                                .font(.footnote)
+                                .foregroundStyle(HexTheme.textMuted)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .contextMenu {
+                        Button(String(localized: "Copy")) { UIPasteboard.general.string = entry.text }
+                        Button(String(localized: "Delete"), role: .destructive) {
+                            journal.remove(id: entry.id, on: day)
+                            reload()
+                        }
+                    }
+                }
+            }
+            Button(String(localized: "Delete this day"), role: .destructive) { confirmsDelete = true }
+                .padding(.horizontal, 16)
+                .confirmationDialog(String(localized: "Delete this day's dictations and recordings?"), isPresented: $confirmsDelete, titleVisibility: .visible) {
+                    Button(String(localized: "Delete"), role: .destructive) {
+                        journal.removeDay(day)
+                        changed()
+                        dismiss()
+                    }
+                }
+        }
+        .onAppear { reload() }
+    }
+
+    private func reload() {
+        entries = journal.entries(on: day)
+        changed()
+    }
+}
+
+// MARK: - Checks
+
+/// The settings pages' connection checks: a second of silence to the speech service, which
+/// proves the address, key and model without a microphone.
+enum CloudChecks {
+    private static func silence() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cloud-check.wav")
+        let samples = 16_000
+        var data = WAVFile.header(sampleRate: 16_000, byteCount: samples * 2)
+        data.append(Data(count: samples * 2))
+        try data.write(to: url, options: .atomic)
+        return url
+    }
+
+    @MainActor
+    static func soniox() async throws -> String {
+        guard !CloudSettings().sonioxKey.isEmpty else { throw CloudError(String(localized: "Enter the API key first")) }
+        _ = try await SonioxStream.transcribe(file: silence(), configuration: .init())
+        return String(localized: "Connected: Soniox accepted the key and model")
+    }
+
+    static func transcription() async throws -> String {
+        _ = try await OpenAITranscription.transcribe(file: silence(), configuration: .init(settings: CloudSettings(), terms: []))
+        return String(localized: "Connected: the service accepted the recording")
+    }
+}
