@@ -34,6 +34,8 @@ final class FullKeyboardView: UIView {
     var onReturnKey: (() -> Void)?
 
     let stripView = KeyboardStripView()
+    /// Width kept clear at the strip's leading edge (the keyboard's 中 and voice keys).
+    var stripLeadingReserve: CGFloat = 0 { didSet { if stripLeadingReserve != oldValue { setNeedsLayout() } } }
     /// The strip's two-thumb selection: the range, then its actions (Settings › Labs).
     let selectionStrip = TrackpadSelectionStripView()
     /// The keys' touch surface; tests feed it touch samples.
@@ -819,9 +821,17 @@ final class FullKeyboardView: UIView {
         plane.frame = content
         callout.frame = content
         accentCallout.frame = content
-        stripView.frame = layout.stripFrame.offsetBy(dx: 0, dy: lift)
+        // Room at the leading edge for the keys to Hex's other keyboards: the words take the rest.
+        let reserve = min(stripLeadingReserve, layout.stripFrame.width / 2)
+        let squeeze = layout.stripFrame.width > 0 ? (layout.stripFrame.width - reserve) / layout.stripFrame.width : 1
+        var words = layout.stripFrame.offsetBy(dx: 0, dy: lift)
+        words.origin.x += reserve
+        words.size.width -= reserve
+        stripView.frame = words
         selectionStrip.frame = stripView.frame
-        stripView.slotFrames = layout.stripSlotFrames.map { $0.offsetBy(dx: -layout.stripFrame.minX, dy: -layout.stripFrame.minY) }
+        stripView.slotFrames = layout.stripSlotFrames.map {
+            CGRect(x: ($0.minX - layout.stripFrame.minX) * squeeze, y: $0.minY - layout.stripFrame.minY, width: $0.width * squeeze, height: $0.height)
+        }
         stripView.pillInset = layout.metrics.stripInset
         stripView.textCenterY = layout.metrics.stripTextCenter
         stripView.chipHeight = layout.metrics.stripChipHeight

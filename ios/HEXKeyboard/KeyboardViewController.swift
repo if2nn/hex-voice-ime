@@ -90,6 +90,8 @@ final class KeyboardViewController: UIInputViewController {
     private var undoClearExpiry: Task<Void, Never>?
     /// What the last clear removed, while the delete key offers Undo.
     private var clearedText: String?
+    private var keyDeleted = ""
+    private var keyDeletedAt = Date.distantPast
     private lazy var barHaptics = UIImpactFeedbackGenerator(style: FullKeyboardView.keyTickStyle(hapticStrength))
     private var barCoreHaptics: CoreHapticsKeyTickDriver?
     /// Settings › Labs › Steadier key haptics as of the last bridge sync.
@@ -364,9 +366,10 @@ final class KeyboardViewController: UIInputViewController {
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
-        if let nineKeyModel { nineKey?.rootView = nineKeyView(nineKeyModel) }
         if isShown || isRetired { Self.onScreen.moved(keyboardID, to: currentDocument) }
         updateKeyboardTraits()
+        // After the traits: the field's return key is the Chinese keyboard's too.
+        if let nineKeyModel { nineKey?.rootView = nineKeyView(nineKeyModel) }
         followTypingLogField()
         fullKeyboard?.textDidChange()
         liveTyping.checkSent()
@@ -851,6 +854,7 @@ final class KeyboardViewController: UIInputViewController {
                     TypingLogField("src", .string("bar")),
                 ])
             }
+            self?.noteKeyDelete()
             self?.textDocumentProxy.deleteBackward()
             self?.observeDictationEdits(fromKeys: true)
         }
@@ -883,7 +887,8 @@ final class KeyboardViewController: UIInputViewController {
                 KeyboardSelfDictation().recordHandedToHex(reason)
             }
             if url == KeyboardLaunchRequest.home.url { FeatureUsage.logo.count() }
-            ContainingAppOpener.open(url, from: self)
+            let opened = ContainingAppOpener.open(url, from: self)
+            self.typingLog?.ui(opened ? "open_hex" : "open_hex_failed")
         }
         viewModel.onDismissTranslationNote = { [weak self] in self?.showTranslationNote(nil) }
 
@@ -1318,6 +1323,9 @@ final class KeyboardViewController: UIInputViewController {
                 for _ in before { proxy.deleteBackward() }
                 try? await Task.sleep(for: .milliseconds(30))
             }
+            // The press that became this swipe deleted first: Undo puts those back too.
+            if Date().timeIntervalSince(self.keyDeletedAt) < 1 { removed += self.keyDeleted }
+            self.keyDeleted = ""
             guard !removed.isEmpty else { return }
             self.typingLog?.edit("clear", [TypingLogField("deletedCount", .int(removed.count)), TypingLogField("src", .string("bar"))])
             self.clearedText = removed
@@ -1329,6 +1337,13 @@ final class KeyboardViewController: UIInputViewController {
                 self?.viewModel.offersUndoClear = false
             }
         }
+    }
+
+    /// The delete key is about to take a character: kept briefly, for a clear that follows.
+    private func noteKeyDelete() {
+        if Date().timeIntervalSince(keyDeletedAt) > 1 { keyDeleted = "" }
+        keyDeletedAt = Date()
+        if let last = textDocumentProxy.documentContextBeforeInput?.last { keyDeleted = String(last) + keyDeleted }
     }
 
     private func undoClear() {
@@ -1503,6 +1518,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         model.deleteBackward = { [weak self] in
+            self?.noteKeyDelete()
             self?.textDocumentProxy.deleteBackward()
             self?.observeDictationEdits(fromKeys: true)
         }
@@ -1550,6 +1566,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private func showNineKeyWhereFree() {
         guard let host = nineKey, let model = nineKeyModel else { return }
+        if host.rootView.offersUndoClear != viewModel.offersUndoClear || host.rootView.returnIsAction != viewModel.returnKey.isAction {
+            host.rootView = nineKeyView(model)
+        }
         let busy = viewModel.showsClipboard || viewModel.activeTray != .none
             || [.starting, .recording, .transcribing].contains(viewModel.stagePhase)
         // The page is the bar's: what was being typed is entered first.
@@ -1684,6 +1703,7 @@ final class KeyboardViewController: UIInputViewController {
             ])
             return button
         }
+        fullKeyboard?.stripLeadingReserve = max(0, 74 - (fullKeyboard?.stripView.frame.minX ?? 0))
         switchKeys = [
             key("中", symbol: nil, label: "中文九宫格", id: "full-keyboard-chinese", leading: 6, to: .chinese),
             key(nil, symbol: "waveform", label: "语音键盘", id: "full-keyboard-voice", leading: 40, to: .voice),

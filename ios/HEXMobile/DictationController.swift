@@ -578,7 +578,8 @@ final class DictationController {
 
     /// Ends Live Activities no dictation owns, such as one a suspended or killed process left.
     func endStaleLiveActivities() {
-        guard !capture.isBusy else { return }
+        // A meeting recording's card is its own, and stays while it records.
+        guard !capture.isBusy, !MeetingRecorder.shared.isActive else { return }
         liveActivity.endImmediately()
     }
 

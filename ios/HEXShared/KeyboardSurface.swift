@@ -170,7 +170,8 @@ private struct TopBarHitTarget: ViewModifier {
                 minHeight: TopBarMetrics.height,
                 alignment: alignment
             )
-            .contentShape(Rectangle())
+            // The row's padding above and below is the control's too.
+            .contentShape(Rectangle().inset(by: -4))
     }
 }
 
@@ -658,6 +659,7 @@ struct KeyboardSurfaceView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(hexMarkLabel)
+            .accessibilityIdentifier("bar-logo")
 
             // The mark's tap area reaches past its pill into this group's slot: the
             // outdent keeps the badge and the status where they were.

@@ -203,43 +203,35 @@ struct HexMarkView: View {
     var color: Color = HexTheme.textBase
     var coreColor: Color? = nil
 
+    // Shapes, not a Canvas: a keyboard extension's Canvas can come back blank after the
+    // keyboard was away, and the mark is the way into Hex.
     var body: some View {
-        Canvas { context, canvasSize in
-            let side = min(canvasSize.width, canvasSize.height)
-            let s = side / 64.0
-            let lineWidth = max(1.15, 4.5 * s)
-            let stroke = StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
-
-            func hexPath(_ points: [(CGFloat, CGFloat)]) -> Path {
-                var path = Path()
-                guard let first = points.first else { return path }
-                path.move(to: CGPoint(x: first.0 * s, y: first.1 * s))
-                for pt in points.dropFirst() {
-                    path.addLine(to: CGPoint(x: pt.0 * s, y: pt.1 * s))
-                }
-                path.closeSubpath()
-                return path
-            }
-
-            let outer = hexPath([
-                (32, 4), (57, 18.5), (57, 45.5),
-                (32, 60), (7, 45.5), (7, 18.5),
-            ])
-            let middle = hexPath([
-                (32, 15), (48, 24.25), (48, 39.75),
-                (32, 49), (16, 39.75), (16, 24.25),
-            ])
-            let core = hexPath([
-                (32, 24), (39.5, 28.25), (39.5, 36.75),
-                (32, 41), (24.5, 36.75), (24.5, 28.25),
-            ])
-
-            context.stroke(outer, with: .color(color), style: stroke)
-            context.stroke(middle, with: .color(color), style: stroke)
-            context.fill(core, with: .color(coreColor ?? color))
+        let line = max(1.15, 4.5 * size / 64)
+        ZStack {
+            HexMarkRing(points: [(32, 4), (57, 18.5), (57, 45.5), (32, 60), (7, 45.5), (7, 18.5)])
+                .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round))
+            HexMarkRing(points: [(32, 15), (48, 24.25), (48, 39.75), (32, 49), (16, 39.75), (16, 24.25)])
+                .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round))
+            HexMarkRing(points: [(32, 24), (39.5, 28.25), (39.5, 36.75), (32, 41), (24.5, 36.75), (24.5, 28.25)])
+                .fill(coreColor ?? color)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// One of the mark's hexagons, on its 64-unit grid.
+private struct HexMarkRing: Shape {
+    let points: [(CGFloat, CGFloat)]
+
+    func path(in rect: CGRect) -> Path {
+        let s = min(rect.width, rect.height) / 64
+        var path = Path()
+        guard let first = points.first else { return path }
+        path.move(to: CGPoint(x: first.0 * s, y: first.1 * s))
+        for point in points.dropFirst() { path.addLine(to: CGPoint(x: point.0 * s, y: point.1 * s)) }
+        path.closeSubpath()
+        return path
     }
 }
 
