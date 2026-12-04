@@ -22,7 +22,7 @@ final class KeyboardViewController: UIInputViewController {
     private var barEmojiLibrary: EmojiLibrary?
     private var nineKey: UIHostingController<NineKeyView>?
     private var nineKeyModel: NineKeyModel?
-    private var chineseKey: UIButton?
+    private var switchKeys: [UIButton] = []
     private var heightConstraint: NSLayoutConstraint?
     /// The dictation bar's top edge, `barTopInset` below the keyboard's.
     private var barTopConstraint: NSLayoutConstraint?
@@ -615,9 +615,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private func tearDownSurface() {
         closeBarEmojiPanel()
-        closeNineKey(remember: false)
-        chineseKey?.removeFromSuperview()
-        chineseKey = nil
+        closeNineKey()
+        switchKeys.forEach { $0.removeFromSuperview() }
+        switchKeys = []
         barEmojiLibrary = nil
         children.forEach { child in
             child.willMove(toParent: nil)
@@ -842,11 +842,7 @@ final class KeyboardViewController: UIInputViewController {
             self?.observeDictationEdits(fromKeys: true)
         }
         viewModel.onEmojiTap = { [weak self] in self?.openBarEmojiPanel() }
-        // The bar's 拼 brings the Chinese keyboard up under the bar, and takes it away again.
-        viewModel.onPinyinTap = { [weak self] in
-            guard let self else { return }
-            if self.nineKey == nil { FeatureUsage.nineKey.count(); self.openNineKey() } else { self.closeNineKey(remember: true) }
-        }
+        viewModel.onKeyboardChange = { [weak self] kind in self?.change(to: kind) }
         viewModel.onDelete = { [weak self] in
             if let self, let log = self.typingLog {
                 let deleted = self.textDocumentProxy.documentContextBeforeInput?.last.map { String($0) }
@@ -902,9 +898,9 @@ final class KeyboardViewController: UIInputViewController {
         guard surface == nil || wantsFull != (fullKeyboard != nil) else { return }
         guard surface == nil || viewModel.stagePhase == .idle || viewModel.stagePhase == .failed else { return }
         closeBarEmojiPanel()
-        closeNineKey(remember: false)
-        chineseKey?.removeFromSuperview()
-        chineseKey = nil
+        closeNineKey()
+        switchKeys.forEach { $0.removeFromSuperview() }
+        switchKeys = []
 
         // Hex's own views only (UIKit may keep views of its own here): the surface, and any
         // keyboard or bar an earlier mount left behind.
@@ -1479,6 +1475,7 @@ final class KeyboardViewController: UIInputViewController {
     /// The bar's own row, which stays above the Chinese keyboard: 4 pt, the 40 pt bar, 2 pt.
     private static let nineKeyBarHeight: CGFloat = 46
     private var nineKeyWatch: AnyCancellable?
+    private var nineKeyTop: NSLayoutConstraint?
 
     /// The Chinese nine-key keyboard over the bar, as the emoji panel is. It stays the
     /// keyboard the next time one comes up, until its microphone key gives the bar back.
@@ -1486,7 +1483,7 @@ final class KeyboardViewController: UIInputViewController {
         guard nineKey == nil, fullKeyboard == nil, let surface else { return }
         closeBarEmojiPanel()
         viewModel.showsClipboard = false
-        let model = NineKeyModel(fuzzy: CloudSettings().fuzzyPinyin)
+        let model = NineKeyModel(keys: .nine, fuzzy: CloudSettings().fuzzyPinyin)
         model.insert = { [weak self] text in
             guard let self else { return }
             self.typingLog?.edit("insert", [
@@ -1498,8 +1495,8 @@ final class KeyboardViewController: UIInputViewController {
         }
         let settings = CloudSettings()
         if settings.jevReranks, let jev = settings.jev {
-            model.rerank = { [weak self] candidates, _ in
-                guard let self, let composing = self.nineKeyModel?.composition else { return nil }
+            model.rerank = { [weak self] candidates, composing in
+                guard let self else { return nil }
                 let context = String((self.textDocumentProxy.documentContextBeforeInput ?? "").suffix(40))
                 FeatureUsage.jevRerank.count()
                 return await JevClient.rerank(candidates, text: { $0.text }, context: context, pinyin: composing, configuration: jev)
@@ -1527,33 +1524,42 @@ final class KeyboardViewController: UIInputViewController {
         addChild(host)
         (view as? KeyboardInputView)?.noteHexSubview(host.view)
         view.insertSubview(host.view, aboveSubview: surface)
+        // Under the bar's row; over it while candidates are in that row.
+        let top = host.view.topAnchor.constraint(equalTo: surface.topAnchor, constant: Self.nineKeyBarHeight)
         NSLayoutConstraint.activate([
             host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            host.view.topAnchor.constraint(equalTo: surface.topAnchor, constant: Self.nineKeyBarHeight),
+            top,
             host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         host.didMove(toParent: self)
+        nineKeyTop = top
         // The bar's row stays, with everything it does; the keys cover what is under it,
-        // and step aside while the bar needs that room (a dictation, the clipboard, a tray).
+        // and step aside while the bar needs the page (a dictation, the clipboard, a tray):
+        // the keyboard keeps its height, and the keys come back when the bar is done.
+        viewModel.isTall = true
         viewModel.bodyCovered = true
-        nineKeyWatch = viewModel.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] in
-            self?.showNineKeyWhereFree()
-        }
+        nineKeyWatch = viewModel.objectWillChange.merge(with: model.objectWillChange)
+            .receive(on: DispatchQueue.main).sink { [weak self] in self?.showNineKeyWhereFree() }
         nineKey = host
         nineKeyModel = model
-        UserDefaults(suiteName: KeyboardBridge.appGroup)?.set(true, forKey: Self.nineKeyOpenKey)
         typingLog?.ui("ninekey_open")
-        applyHeight(NineKeyView.height + Self.nineKeyBarHeight + barTopInset)
+        applyHeight(NineKeyView.keysHeight + Self.nineKeyBarHeight + barTopInset)
         showNineKeyWhereFree()
     }
 
     private func showNineKeyWhereFree() {
-        guard let host = nineKey else { return }
-        let busy = viewModel.showsClipboard || viewModel.activeTray == .moreLanguages
+        guard let host = nineKey, let model = nineKeyModel else { return }
+        let busy = viewModel.showsClipboard || viewModel.activeTray != .none
             || [.starting, .recording, .transcribing].contains(viewModel.stagePhase)
+        // The page is the bar's: what was being typed is entered first.
+        if busy, model.isComposing { model.pickFirst() }
         if host.view.isHidden != busy { host.view.isHidden = busy }
         if viewModel.bodyCovered == busy { viewModel.bodyCovered = !busy }
+        let composing = model.isComposing && !busy
+        if viewModel.topBarCovered != composing { viewModel.topBarCovered = composing }
+        let constant = composing ? 0 : Self.nineKeyBarHeight
+        if nineKeyTop?.constant != constant { nineKeyTop?.constant = constant }
     }
 
     private func nineKeyView(_ model: NineKeyModel) -> NineKeyView {
@@ -1573,13 +1579,10 @@ final class KeyboardViewController: UIInputViewController {
             },
             onFeedback: { [weak self] in self?.viewModel.onKeyFeedback?() },
             onReturn: { [weak self] in self?.viewModel.onReturn?() },
-            onDictate: { [weak self] in self?.viewModel.onLocalDictateTap?() },
-            onEnglish: { [weak self] in
-                guard let self else { return }
-                self.closeNineKey(remember: false)
-                FullKeyboardSettings().isEnabled = true
-                self.mountSurface()
-            }
+            onEnglish: { [weak self] in self?.change(to: .english) },
+            offersUndoClear: viewModel.offersUndoClear,
+            onClearAll: { [weak self] in self?.viewModel.onClearAll?() },
+            onUndoClear: { [weak self] in self?.viewModel.onUndoClear?() }
         )
     }
 
@@ -1594,52 +1597,91 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    /// Takes the nine-key keyboard away; `remember` makes the bar what comes up next time.
-    private func closeNineKey(remember: Bool) {
+    /// Takes the nine-key keyboard's keys away, entering what was being typed.
+    private func closeNineKey() {
         guard let host = nineKey else { return }
         nineKeyModel?.enterLetters()
+        nineKeyModel?.close()
         host.willMove(toParent: nil)
         host.view.removeFromSuperview()
         host.removeFromParent()
         nineKey = nil
         nineKeyModel = nil
         nineKeyWatch = nil
+        nineKeyTop = nil
         viewModel.bodyCovered = false
-        if remember {
-            UserDefaults(suiteName: KeyboardBridge.appGroup)?.set(false, forKey: Self.nineKeyOpenKey)
-            typingLog?.ui("ninekey_close")
-        }
+        viewModel.topBarCovered = false
+        viewModel.isTall = false
+        typingLog?.ui("ninekey_close")
         surface?.isHidden = false
         applyBarInset()
     }
 
-    /// On the English keyboard, the way back to the Chinese one: a small 中 at the strip's
-    /// leading edge.
+    /// Which of Hex's three keyboards is up, as last chosen.
+    private var keyboardKind: HexKeyboardKind {
+        if FullKeyboardSettings().isEnabled || !hasFullAccess { return .english }
+        return UserDefaults(suiteName: KeyboardBridge.appGroup)?.bool(forKey: Self.nineKeyOpenKey) == true ? .chinese : .voice
+    }
+
+    /// Replaces the keyboard with another of the three, whole and at its own height. Not
+    /// while a dictation is running: that finishes on the keyboard it began on.
+    private func change(to kind: HexKeyboardKind) {
+        guard ![.starting, .recording, .transcribing].contains(viewModel.stagePhase) else { return }
+        viewModel.showsClipboard = false
+        viewModel.activeTray = .none
+        UserDefaults(suiteName: KeyboardBridge.appGroup)?.set(kind == .chinese, forKey: Self.nineKeyOpenKey)
+        FullKeyboardSettings().isEnabled = kind == .english
+        typingLog?.ui("keyboard_\(kind.rawValue)")
+        switch kind {
+        case .voice: FeatureUsage.voiceKeyboard.count()
+        case .chinese: FeatureUsage.nineKey.count()
+        case .english: FeatureUsage.englishKeyboard.count()
+        }
+        if fullKeyboard != nil || kind == .english {
+            mountSurface()
+        } else if kind == .chinese {
+            openNineKey()
+        } else {
+            closeNineKey()
+        }
+    }
+
+    /// On the English keyboard, the ways to the other two: a small 中 and a voice key at the
+    /// strip's leading edge.
     private func addChineseKey() {
-        var configuration = UIButton.Configuration.plain()
-        configuration.attributedTitle = AttributedString("中", attributes: .init([.font: UIFont.systemFont(ofSize: 14, weight: .medium)]))
-        configuration.contentInsets = .zero
-        configuration.baseForegroundColor = .secondaryLabel
-        configuration.background.backgroundColor = UIColor.secondaryLabel.withAlphaComponent(0.14)
-        configuration.background.cornerRadius = 7
-        let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
-            guard let self else { return }
-            self.viewModel.onKeyFeedback?()
-            FullKeyboardSettings().isEnabled = false
-            UserDefaults(suiteName: KeyboardBridge.appGroup)?.set(true, forKey: Self.nineKeyOpenKey)
-            self.mountSurface()
-        })
-        button.accessibilityLabel = "中文九宫格"
-        button.translatesAutoresizingMaskIntoConstraints = false
-        (view as? KeyboardInputView)?.noteHexSubview(button)
-        view.addSubview(button)
-        NSLayoutConstraint.activate([
-            button.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6),
-            button.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
-            button.widthAnchor.constraint(equalToConstant: 30),
-            button.heightAnchor.constraint(equalToConstant: 28),
-        ])
-        chineseKey = button
+        func key(_ title: String?, symbol: String?, label: String, id: String, leading: CGFloat, to kind: HexKeyboardKind) -> UIButton {
+            var configuration = UIButton.Configuration.plain()
+            if let title {
+                configuration.attributedTitle = AttributedString(title, attributes: .init([.font: UIFont.systemFont(ofSize: 14, weight: .medium)]))
+            }
+            if let symbol {
+                configuration.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .medium))
+            }
+            configuration.contentInsets = .zero
+            configuration.baseForegroundColor = .secondaryLabel
+            configuration.background.backgroundColor = UIColor.secondaryLabel.withAlphaComponent(0.14)
+            configuration.background.cornerRadius = 7
+            let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
+                self?.viewModel.onKeyFeedback?()
+                self?.change(to: kind)
+            })
+            button.accessibilityLabel = label
+            button.accessibilityIdentifier = id
+            button.translatesAutoresizingMaskIntoConstraints = false
+            (view as? KeyboardInputView)?.noteHexSubview(button)
+            view.addSubview(button)
+            NSLayoutConstraint.activate([
+                button.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: leading),
+                button.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
+                button.widthAnchor.constraint(equalToConstant: 30),
+                button.heightAnchor.constraint(equalToConstant: 28),
+            ])
+            return button
+        }
+        switchKeys = [
+            key("中", symbol: nil, label: "中文九宫格", id: "full-keyboard-chinese", leading: 6, to: .chinese),
+            key(nil, symbol: "waveform", label: "语音键盘", id: "full-keyboard-voice", leading: 40, to: .voice),
+        ]
     }
 
     /// Brings the nine-key keyboard back where it was the keyboard last time.

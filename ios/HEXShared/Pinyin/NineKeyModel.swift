@@ -1,48 +1,20 @@
 import Foundation
 import Combine
 
-/// What the nine-key keyboard remembers of the person's picks, a file in the App Group. It
-/// never leaves the iPhone and is in no log.
-nonisolated struct PinyinLearnedStore {
-    let file: URL?
-
-    init(file: URL? = FileManager.default
-        .containerURL(forSecurityApplicationGroupIdentifier: KeyboardBridge.appGroup)?
-        .appendingPathComponent("pinyin-learned.json")) {
-        self.file = file
-    }
-
-    func load() -> PinyinEngine.Learned {
-        guard let file, let data = try? Data(contentsOf: file),
-              let learned = try? JSONDecoder().decode(PinyinEngine.Learned.self, from: data) else { return .init() }
-        return learned
-    }
-
-    func save(_ learned: PinyinEngine.Learned) {
-        guard let file, let data = try? JSONEncoder().encode(learned) else { return }
-        try? data.write(to: file, options: .atomic)
-    }
-}
-
-/// The nine-key keyboard's state: the keys typed and not yet turned into Chinese, what they
-/// can mean, and what was picked of them so far. The text field sees nothing until a pick
-/// takes the last of the keys; what is being typed shows in the keyboard's own strip.
+/// The Chinese keyboards' state: the keys typed and not yet turned into Chinese, what they
+/// can mean, and what was picked of them so far. librime holds all of it (`RimeEngine`);
+/// this is what the keys and the candidate row see. The text field sees nothing until the
+/// last of the keys is picked; what is being typed shows in the keyboard's own row.
 @MainActor
 final class NineKeyModel: ObservableObject {
-    struct Pick: Equatable {
-        var text: String
-        var syllables: [String]
-        var keys: [UInt8]
-    }
+    enum Keys { case nine, letters }
 
-    @Published private(set) var keys: [UInt8] = []
-    @Published private(set) var picks: [Pick] = []
-    @Published private(set) var candidates: [PinyinEngine.Candidate] = []
-    /// The first syllable's readings while typing.
+    /// What is being typed: the characters picked, then the pinyin of the rest as the first
+    /// candidate reads it.
+    @Published private(set) var composition = ""
+    @Published private(set) var candidates: [RimeEngine.Candidate] = []
+    /// What the next syllable's keys can read as: the nine-key keyboard's side column.
     @Published private(set) var readings: [String] = []
-    /// What may follow the text just entered, offered while nothing is being typed.
-    @Published private(set) var continuations: [String] = []
-    @Published private(set) var pinned: String?
     @Published var showsNumbers = false
     /// English words the keys also spell, offered among the characters.
     @Published private(set) var english: [String] = []
@@ -52,112 +24,93 @@ final class NineKeyModel: ObservableObject {
     var insert: (String) -> Void = { _ in }
     var deleteBackward: () -> Void = {}
     /// Reorders candidates by what is before the cursor (a cloud model); nil keeps them.
-    var rerank: (([PinyinEngine.Candidate], [UInt8]) async -> [PinyinEngine.Candidate]?)?
+    var rerank: (([RimeEngine.Candidate], String) async -> [RimeEngine.Candidate]?)?
 
-    private let engine: PinyinEngine?
-    private let store: PinyinLearnedStore
-    private var learned: PinyinEngine.Learned
-    var fuzzy: Bool
+    private let engine: RimeEngine?
+    private let table: PinyinEngine?
+    private let keys: Keys
     private var rerankTask: Task<Void, Never>?
+    private static let longest = 80
+    private static let backspace: Int32 = 0xff08
 
-    init(engine: PinyinEngine? = .bundled, store: PinyinLearnedStore = .init(), fuzzy: Bool = true) {
+    init(keys: Keys = .nine, fuzzy: Bool = true, engine: RimeEngine? = .shared, table: PinyinEngine? = .bundled) {
         self.engine = engine
-        self.store = store
-        self.fuzzy = fuzzy
-        learned = store.load()
-    }
-
-    var isComposing: Bool { !keys.isEmpty || !picks.isEmpty }
-
-    /// What is being typed, as the strip shows it: the characters picked, then the pinyin of
-    /// the rest as the first candidate reads it.
-    var composition: String {
-        guard isComposing else { return "" }
-        var remaining = keys[...]
-        var parts: [String] = []
-        for syllable in candidates.first?.syllables ?? [] {
-            if remaining.first == PinyinEngine.separator { remaining = remaining.dropFirst() }
-            guard !remaining.isEmpty else { break }
-            let typed = min(syllable.count, remaining.prefix { $0 != PinyinEngine.separator }.count)
-            parts.append(String(syllable.prefix(typed)))
-            remaining = remaining.dropFirst(typed)
+        self.table = table
+        self.keys = keys
+        switch keys {
+        case .nine: engine?.use(fuzzy ? .nineKeyFuzzy : .nineKey)
+        case .letters: engine?.use(fuzzy ? .pinyinFuzzy : .pinyin)
         }
-        if !remaining.isEmpty { parts.append(remaining.map { String($0) }.joined()) }
-        return picks.map(\.text).joined() + parts.joined(separator: "'")
     }
 
+    var isComposing: Bool { !composition.isEmpty }
+
+    /// A phone key: 2–9, or 1 between syllables.
     func type(_ key: UInt8) {
-        guard keys.count < PinyinEngine.longest else { return }
-        // A separator only between syllables.
-        if key == PinyinEngine.separator, keys.isEmpty || keys.last == PinyinEngine.separator { return }
-        keys.append(key)
-        pinned = nil
-        refresh()
+        guard key >= 1, key <= 9 else { return }
+        type(key == PinyinEngine.separator ? "'" : Character(String(key)))
     }
 
-    /// Takes back the last key, then the last pick, then a character of the field.
+    /// A letter, a phone key's digit, or ' between syllables.
+    func type(_ character: Character) {
+        guard let engine, let value = character.asciiValue, engine.input.count < Self.longest else { return }
+        if character == "'", engine.input.isEmpty || engine.input.hasSuffix("'") { return }
+        engine.press(Int32(value))
+        settle()
+    }
+
+    /// Takes back the last pick, then the last key, then a character of the field.
     func delete() {
-        if !keys.isEmpty {
-            keys.removeLast()
-        } else if let last = picks.popLast() {
-            keys = last.keys
-        } else {
+        guard let engine, isComposing else {
             deleteBackward()
-            continuations = []
             return
         }
-        pinned = nil
-        refresh()
+        engine.press(Self.backspace)
+        settle()
     }
 
     func clear() {
-        keys = []
-        picks = []
-        pinned = nil
-        refresh()
+        engine?.clear()
+        settle()
     }
 
+    /// Settles how the next syllable reads: its keys become the reading's letters.
     func pin(_ reading: String) {
-        pinned = pinned == reading ? nil : reading
-        refresh()
+        guard let engine, let run = nextRun(), reading.count <= run.digits.count else { return }
+        var input = Array(engine.input)
+        input.replaceSubrange(run.start..<run.start + reading.count, with: Array(reading))
+        engine.setInput(String(input))
+        settle()
     }
 
-    func pick(_ candidate: PinyinEngine.Candidate) {
-        let taken = Array(keys.prefix(candidate.consumed))
-        picks.append(Pick(text: candidate.text, syllables: candidate.syllables, keys: taken))
-        keys.removeFirst(min(candidate.consumed, keys.count))
-        pinned = nil
-        if keys.isEmpty { commit() } else { refresh() }
+    func pick(_ candidate: RimeEngine.Candidate) {
+        engine?.select(candidate.index)
+        settle()
     }
 
     /// Enters the first candidate for everything typed: the space bar, and a punctuation key
     /// pressed mid-word.
     func pickFirst() {
-        var guardCount = 0
-        while !keys.isEmpty, guardCount < 20, let first = candidates.first {
-            pick(first)
-            guardCount += 1
-        }
+        guard let engine, isComposing else { return }
+        engine.commitAll()
+        settle()
         if isComposing { enterLetters() }
     }
 
     /// Enters what is typed as it reads, letters and all: the return key mid-word.
     func enterLetters() {
-        let text = composition.replacingOccurrences(of: "'", with: "")
+        guard isComposing else { return }
+        let text = composition.replacingOccurrences(of: "'", with: "").replacingOccurrences(of: " ", with: "")
         clear()
-        if !text.isEmpty { insert(text) }
+        // Phone keys nothing reads as are not text.
+        let entered = keys == .nine ? text.filter { !$0.isNumber } : text
+        if !entered.isEmpty { insert(entered) }
     }
 
     /// Enters an English word for the keys typed, in place of their characters.
     func pickEnglish(_ word: String) {
         clear()
         insert(word)
-        continuations = []
-    }
-
-    func insertContinuation(_ text: String) {
-        insert(text)
-        continuations = engine?.continuations(of: text) ?? []
     }
 
     /// Text that goes straight to the field (a punctuation mark, a digit, a space), after
@@ -165,44 +118,58 @@ final class NineKeyModel: ObservableObject {
     func enter(_ text: String) {
         if isComposing { pickFirst() }
         insert(text)
-        continuations = []
     }
 
-    private func commit() {
-        let text = picks.map(\.text).joined()
-        let syllables = picks.flatMap(\.syllables)
-        for pick in picks {
-            learned.record(pick.text, syllables: pick.syllables,
-                           inDictionary: engine?.has(pick.text, syllables: pick.syllables) ?? true)
-        }
-        if picks.count > 1 {
-            learned.record(text, syllables: syllables, inDictionary: engine?.has(text, syllables: syllables) ?? true)
-        }
-        store.save(learned)
-        picks = []
-        candidates = []
-        readings = []
-        insert(text)
-        continuations = engine?.continuations(of: text) ?? []
-    }
-
-    private func refresh() {
+    /// The keyboard is going away: what was learned goes to disk.
+    func close() {
         rerankTask?.cancel()
-        // English is offered for a whole run of keys, before any of it is picked as Chinese.
-        english = picks.isEmpty ? (englishWords?(keys) ?? []) : []
-        guard let engine, !keys.isEmpty else {
+        engine?.sync()
+    }
+
+    /// The next keys still to be read, after what was picked and any reading settled by hand.
+    private func nextRun() -> (start: Int, digits: [UInt8])? {
+        guard keys == .nine, let engine else { return nil }
+        let input = Array(engine.input)
+        var start = min(engine.picked().consumed, input.count)
+        while start < input.count, !input[start].isNumber { start += 1 }
+        let digits = input[start...].prefix { $0.isNumber }.compactMap { $0.wholeNumberValue.map(UInt8.init) }
+        return digits.isEmpty ? nil : (start, digits)
+    }
+
+    /// Enters what librime finished, then shows what is left.
+    private func settle() {
+        rerankTask?.cancel()
+        guard let engine else { return }
+        if let text = engine.takeCommit(), !text.isEmpty { insert(text) }
+        let input = engine.input
+        guard !input.isEmpty else {
+            composition = ""
             candidates = []
             readings = []
+            english = []
             return
         }
-        continuations = []
-        candidates = engine.candidates(keys, fuzzy: fuzzy, learned: learned, pinned: pinned)
-        readings = engine.firstSyllables(keys)
+        let picked = engine.picked()
+        candidates = engine.candidates()
+        let rest = String(input.dropFirst(picked.consumed))
+        let reading = candidates.first.map { $0.reading.replacingOccurrences(of: " ", with: "'") } ?? ""
+        composition = picked.text + (reading.isEmpty ? rest : reading)
+        if let run = nextRun() {
+            var seen = Set<String>()
+            readings = (table?.firstSyllables(run.digits) ?? [])
+                .map { String($0.prefix(run.digits.count)) }
+                .filter { seen.insert($0).inserted }
+        } else {
+            readings = []
+        }
+        // English is offered for a whole run of phone keys, before any of it is picked as Chinese.
+        let digits = input.compactMap { $0.wholeNumberValue.map(UInt8.init) }
+        english = keys == .nine && picked.consumed == 0 && digits.count == input.count ? (englishWords?(digits) ?? []) : []
         guard let rerank, candidates.count > 1 else { return }
-        let asked = keys, shown = candidates
+        let asked = input, shown = candidates, pinyin = composition
         rerankTask = Task { [weak self] in
-            guard let ordered = await rerank(shown, asked), !Task.isCancelled,
-                  let self, self.keys == asked else { return }
+            guard let ordered = await rerank(shown, pinyin), !Task.isCancelled,
+                  let self, self.engine?.input == asked else { return }
             self.candidates = ordered
         }
     }

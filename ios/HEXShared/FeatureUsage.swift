@@ -5,7 +5,7 @@ import Foundation
 /// used by the next release is one to take out.
 nonisolated enum FeatureUsage: String, CaseIterable {
     case dictation, liveTyping, voiceEdit, clipboardPanel, clipboardInsert
-    case nineKey, nineKeyDictation, styleNative, stylePolished, styleNotes
+    case nineKey, nineKeyDictation, voiceKeyboard, englishKeyboard, styleNative, stylePolished, styleNotes
     case returnHeld, logo, jevRerank, jevWords
     case captions, meeting, journalExport, webhook
 
@@ -16,8 +16,10 @@ nonisolated enum FeatureUsage: String, CaseIterable {
         case .voiceEdit: "AI 语音编辑"
         case .clipboardPanel: "打开剪贴板"
         case .clipboardInsert: "从剪贴板插入"
-        case .nineKey: "打开九宫格"
-        case .nineKeyDictation: "九宫格顶栏听写"
+        case .nineKey: "切到中文九宫格"
+        case .voiceKeyboard: "切到语音键盘"
+        case .englishKeyboard: "切到英文键盘"
+        case .nineKeyDictation: "在九宫格里听写"
         case .styleNative: "选「原生」"
         case .stylePolished: "选「精修」"
         case .styleNotes: "选「笔记」"

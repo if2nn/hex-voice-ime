@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The Chinese nine-key keyboard: pinyin on a phone's 2–9 keys, candidates above them. It
-/// stands in for the dictation bar until its microphone key gives the bar back.
+/// The Chinese nine-key keyboard: pinyin on a phone's 2–9 keys. The row above the keys is
+/// the bar's (the mark, dictation, the clipboard) until something is typed; then it is the
+/// candidates', as on any Chinese keyboard.
 struct NineKeyView: View {
     @ObservedObject var model: NineKeyModel
     var isDark: Bool
@@ -14,11 +15,15 @@ struct NineKeyView: View {
     @State private var returnHeld = false
     var onFeedback: () -> Void
     var onReturn: () -> Void
-    var onDictate: () -> Void
     var onEnglish: () -> Void
-    var onNextKeyboard: (() -> Void)?
+    /// The delete key swiped up clears the field, and for a few seconds after undoes that.
+    var offersUndoClear = false
+    var onClearAll: () -> Void = {}
+    var onUndoClear: () -> Void = {}
 
-    static let height: CGFloat = 276
+    /// The keys, under the row the bar and the candidates share.
+    static let keysHeight: CGFloat = 230
+    static let rowHeight: CGFloat = 46
     /// The bottom row's keys either side of space.
     private static let smallKey: CGFloat = 46
     private static let stripHeight: CGFloat = 46
@@ -33,7 +38,7 @@ struct NineKeyView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            strip
+            if model.isComposing { strip }
             HStack(spacing: Self.gap) {
                 side
                 VStack(spacing: Self.gap) {
@@ -47,8 +52,6 @@ struct NineKeyView: View {
                             model.showsNumbers.toggle()
                         }
                         .frame(width: Self.smallKey)
-                        functionButton(symbol: "mic.fill", label: "听写") { onDictate() }
-                            .frame(width: Self.smallKey)
                         Button {
                             onFeedback()
                             if model.isComposing { model.pickFirst() } else { model.enter(model.showsNumbers ? "0" : " ") }
@@ -57,7 +60,8 @@ struct NineKeyView: View {
                         }
                         .buttonStyle(NineKeyPress())
                         .accessibilityLabel(model.isComposing ? "选定" : "空格")
-                        functionButton("英", label: "英文键盘") { onEnglish() }
+                        .accessibilityIdentifier("ninekey-space")
+                        functionButton("英", label: "英文键盘", id: "ninekey-english") { onEnglish() }
                             .frame(width: Self.smallKey)
                     }
                 }
@@ -65,12 +69,18 @@ struct NineKeyView: View {
                 GeometryReader { column in
                 let row = max(0, (column.size.height - 3 * Self.gap) / 4)
                 VStack(spacing: Self.gap) {
-                    RepeatingKey(action: { onFeedback(); model.delete() }) {
-                        keyFace(symbol: "delete.left", fill: functionKey)
-                    }
+                    NineKeyDelete(
+                        ink: text,
+                        fill: functionKey,
+                        // What is being typed goes first; the field is cleared only once it is empty.
+                        offersUndo: offersUndoClear && !model.isComposing,
+                        onDelete: { onFeedback(); model.delete() },
+                        onClearAll: { onFeedback(); if model.isComposing { model.clear() } else { onClearAll() } },
+                        onUndo: { onFeedback(); onUndoClear() }
+                    )
                     .frame(height: row)
-                    .accessibilityLabel("删除")
-                    functionButton(model.isComposing ? "重输" : "，", label: model.isComposing ? "重输" : "逗号") {
+                    .accessibilityIdentifier("ninekey-delete")
+                    functionButton(model.isComposing ? "重输" : "，", label: model.isComposing ? "重输" : "逗号", id: "ninekey-comma") {
                         if model.isComposing { model.clear() } else { model.enter("，") }
                     }
                     .frame(height: row)
@@ -91,6 +101,7 @@ struct NineKeyView: View {
                     })
                     .frame(maxHeight: .infinity)
                     .accessibilityLabel(model.isComposing ? "确认" : returnTitle)
+                    .accessibilityIdentifier("ninekey-return")
                 }
                 }
                 .frame(width: 62)
@@ -98,17 +109,18 @@ struct NineKeyView: View {
             .padding(.horizontal, Self.gap)
             .padding(.bottom, 4)
         }
-        .frame(height: Self.height)
+        .frame(height: Self.keysHeight + (model.isComposing ? Self.rowHeight : 0))
     }
 
     // MARK: Candidates
 
     private var strip: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(model.composition.isEmpty ? " " : model.composition)
+            Text(model.composition)
                 .font(.system(size: 11))
                 .foregroundStyle(muted)
                 .lineLimit(1)
+                .truncationMode(.head)
                 .padding(.leading, 12)
                 .frame(height: 13)
                 .accessibilityIdentifier("ninekey-composition")
@@ -116,33 +128,27 @@ struct NineKeyView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 2) {
                         Color.clear.frame(width: 4, height: 1).id("start")
-                        if model.isComposing {
-                            // The two likeliest characters, then the English the keys spell, then the rest.
-                            ForEach(Array(model.candidates.prefix(2).enumerated()), id: \.offset) { index, candidate in
-                                candidateButton(candidate.text, first: index == 0) { model.pick(candidate) }
-                            }
-                            ForEach(model.english, id: \.self) { word in
-                                candidateButton(word, first: false) { model.pickEnglish(word) }
-                            }
-                            ForEach(Array(model.candidates.dropFirst(2).enumerated()), id: \.offset) { _, candidate in
-                                candidateButton(candidate.text, first: false) { model.pick(candidate) }
-                            }
-                        } else {
-                            ForEach(Array(model.continuations.enumerated()), id: \.offset) { _, text in
-                                candidateButton(text, first: false) { model.insertContinuation(text) }
-                            }
+                        // The two likeliest characters, then the English the keys spell, then the rest.
+                        ForEach(Array(model.candidates.prefix(2).enumerated()), id: \.offset) { index, candidate in
+                            candidateButton(candidate.text, first: index == 0, id: "ninekey-candidate-\(index)") { model.pick(candidate) }
+                        }
+                        ForEach(model.english, id: \.self) { word in
+                            candidateButton(word, first: false, id: "ninekey-english-\(word)") { model.pickEnglish(word) }
+                        }
+                        ForEach(Array(model.candidates.dropFirst(2).enumerated()), id: \.offset) { index, candidate in
+                            candidateButton(candidate.text, first: false, id: "ninekey-candidate-\(index + 2)") { model.pick(candidate) }
                         }
                     }
                 }
                 .onChange(of: model.candidates) { proxy.scrollTo("start", anchor: .leading) }
                 .onChange(of: model.english) { proxy.scrollTo("start", anchor: .leading) }
             }
-            .frame(height: Self.stripHeight - 13)
+            .frame(height: Self.rowHeight - 13)
         }
-        .frame(height: Self.stripHeight)
+        .frame(height: Self.rowHeight)
     }
 
-    private func candidateButton(_ title: String, first: Bool, action: @escaping () -> Void) -> some View {
+    private func candidateButton(_ title: String, first: Bool, id: String, action: @escaping () -> Void) -> some View {
         Button {
             onFeedback()
             action()
@@ -155,17 +161,18 @@ struct NineKeyView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 
     // MARK: Keys
 
-    /// The left column: the first syllable's readings while typing, punctuation otherwise.
+    /// The left column: what the next syllable can read as while typing, punctuation otherwise.
     private var side: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 0) {
                 if model.isComposing, !model.readings.isEmpty {
                     ForEach(model.readings, id: \.self) { reading in
-                        sideButton(reading, chosen: model.pinned == reading) { model.pin(reading) }
+                        sideButton(reading, chosen: false) { model.pin(reading) }
                     }
                 } else {
                     ForEach(punctuation + Self.moreMarks.filter { !punctuation.contains($0) }, id: \.self) { mark in
@@ -217,7 +224,7 @@ struct NineKeyView: View {
     }
 
     private func functionButton(
-        _ title: String? = nil, symbol: String? = nil, label: String, action: @escaping () -> Void
+        _ title: String? = nil, symbol: String? = nil, label: String, id: String = "", action: @escaping () -> Void
     ) -> some View {
         Button {
             onFeedback()
@@ -227,6 +234,7 @@ struct NineKeyView: View {
         }
         .buttonStyle(NineKeyPress())
         .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 
     private func keyFace(_ title: String, fill: Color, size: CGFloat, ink: Color? = nil) -> some View {
@@ -254,29 +262,66 @@ private struct NineKeyPress: ButtonStyle {
     }
 }
 
-/// A key that acts on touch and again while held: the nine-key keyboard's delete.
-private struct RepeatingKey<Label: View>: View {
-    var action: () -> Void
-    @ViewBuilder var label: () -> Label
-    @State private var timer: Timer?
+/// The nine-key keyboard's delete, as the bar's: held, it repeats; swiped up and let go, it
+/// clears (the key turns red while that is armed, and sliding back down disarms it); for a
+/// few seconds after a clear a tap puts the text back.
+private struct NineKeyDelete: View {
+    private static let clearDistance: CGFloat = 36
+
+    var ink: Color
+    var fill: Color
+    var offersUndo: Bool
+    var onDelete: () -> Void
+    var onClearAll: () -> Void
+    var onUndo: () -> Void
+    @State private var isPressing = false
+    @State private var clearArmed = false
+    @State private var undoing = false
+    @State private var repeatTask: Task<Void, Never>?
 
     var body: some View {
-        label()
-            .opacity(timer == nil ? 1 : 0.55)
+        Image(systemName: clearArmed ? "trash" : (offersUndo ? "arrow.uturn.backward" : "delete.left"))
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(clearArmed ? Color.white : ink)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(clearArmed ? Color.red : fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .opacity(isPressing && !clearArmed ? 0.55 : 1)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    guard timer == nil else { return }
-                    action()
-                    let began = Date()
-                    timer = Timer.scheduledTimer(withTimeInterval: 0.09, repeats: true) { _ in
-                        if Date().timeIntervalSince(began) > 0.4 { MainActor.assumeIsolated { action() } }
+                .onChanged { value in
+                    if !isPressing {
+                        isPressing = true
+                        undoing = offersUndo
+                        guard !undoing else { return }
+                        onDelete()
+                        repeatTask = Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(360))
+                            while !Task.isCancelled {
+                                onDelete()
+                                try? await Task.sleep(for: .milliseconds(75))
+                            }
+                        }
+                    }
+                    guard !undoing else { return }
+                    let armed = -value.translation.height >= Self.clearDistance
+                    guard armed != clearArmed else { return }
+                    clearArmed = armed
+                    // Armed: nothing more goes a character at a time.
+                    if armed {
+                        repeatTask?.cancel()
+                        repeatTask = nil
                     }
                 }
                 .onEnded { _ in
-                    timer?.invalidate()
-                    timer = nil
+                    isPressing = false
+                    repeatTask?.cancel()
+                    repeatTask = nil
+                    if undoing { onUndo() } else if clearArmed { onClearAll() }
+                    clearArmed = false
+                    undoing = false
                 })
-            .onDisappear { timer?.invalidate() }
+            .onDisappear { repeatTask?.cancel() }
+            .accessibilityLabel(offersUndo ? "撤销清空" : "删除")
+            .accessibilityAction(named: "清空") { onClearAll() }
     }
 }

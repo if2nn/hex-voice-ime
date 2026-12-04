@@ -28,6 +28,8 @@ targets:
         buildPhase: resources
     dependencies:
       - package: FluidAudio
+      - framework: Vendor/Rime/librime.xcframework
+        embed: false
       - target: HEXKeyboard
         embed: true
       - target: HEXWidgets
@@ -118,7 +120,13 @@ targets:
     type: app-extension
     platform: iOS
     sources:
-      - HEXKeyboard
+      - path: HEXKeyboard
+        excludes:
+          - "Rime/**"
+      # The Chinese keyboards' compiled dictionary (scripts/build-rime-data.sh), read in place.
+      - path: HEXKeyboard/Rime
+        type: folder
+        buildPhase: resources
       - HEXShared
       # The app's String Catalog, so the keyboard's words (the Hex key menu first) follow
       # the iPhone's language where Hex is translated.
@@ -126,6 +134,9 @@ targets:
     dependencies:
       # Dictation › Speech model in keyboard: Parakeet in the keyboard (KeyboardParakeet).
       - package: FluidAudio
+      # librime, the Chinese keyboards' engine (scripts/build-librime.sh).
+      - framework: Vendor/Rime/librime.xcframework
+        embed: false
     info:
       path: HEXKeyboard/Info.plist
       properties:

@@ -702,7 +702,6 @@ struct PinyinSettingsPage: View {
     @State private var address = CloudSettings().jevURL
     @State private var model = CloudSettings().jevModel
     @State private var reranks = CloudSettings().jevReranks
-    @State private var learnedCount = PinyinLearnedStore().load().phrases.count
     @State private var terms = CustomVocabularySettings().terms
 
     /// Jev's probability from which a word joins the vocabulary.
@@ -747,11 +746,10 @@ struct PinyinSettingsPage: View {
                 CloudCheckRow(title: String(localized: "Find names and terms in the journal")) {
                     let added = try await Self.learnFromJournal()
                     terms = CustomVocabularySettings().terms
-                    learnedCount = PinyinLearnedStore().load().phrases.count
                     return added.isEmpty ? String(localized: "Nothing new found") : String(localized: "Added: \(added.joined(separator: "、"))")
                 }
             }
-            CloudNote(text: String(localized: "Words the last 30 days of the journal keep saying are sent to Jev with the sentence they were in; the ones it takes for names or terms join the vocabulary, for dictation and for the nine-key keyboard. \(terms.count) terms in the vocabulary, \(learnedCount) phrases the keyboard learned."))
+            CloudNote(text: String(localized: "Words the last 30 days of the journal keep saying are sent to Jev with the sentence they were in; the ones it takes for names or terms join the vocabulary for dictation. \(terms.count) terms in the vocabulary."))
             if !terms.isEmpty {
                 SettingsCard {
                     ForEach(Array(terms.enumerated()), id: \.offset) { index, term in
@@ -790,7 +788,6 @@ struct PinyinSettingsPage: View {
     static func learnFromJournal(
         journal: VoiceJournal = VoiceJournal(),
         vocabulary: CustomVocabularySettings = CustomVocabularySettings(),
-        store: PinyinLearnedStore = PinyinLearnedStore(),
         engine: PinyinEngine? = .bundled,
         session: URLSession = .shared
     ) async throws -> [String] {
@@ -804,12 +801,6 @@ struct PinyinSettingsPage: View {
         guard !added.isEmpty else { return [] }
         vocabulary.terms = vocabulary.terms + added
         vocabulary.isEnabled = true
-        var learned = store.load()
-        for term in added {
-            guard let reading = engine?.reading(of: term), !(engine?.has(term, syllables: reading) ?? true) else { continue }
-            learned.record(term, syllables: reading, inDictionary: false)
-        }
-        store.save(learned)
         return added
     }
 }

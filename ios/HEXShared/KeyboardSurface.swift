@@ -582,9 +582,15 @@ struct KeyboardSurfaceView: View {
         // everything under it keeps the surface's side inset.
         VStack(spacing: 2) {
             topBar
+                .opacity(model.topBarCovered ? 0 : 1)
+                .allowsHitTesting(!model.topBarCovered)
+                .accessibilityHidden(model.topBarCovered)
             ZStack {
                 VStack(spacing: 8) {
+                    // At a typing keyboard's height the stage sits mid-page, the keys at the foot.
+                    if model.isTall { Spacer(minLength: 0) }
                     primaryStage
+                    if model.isTall { Spacer(minLength: 0) }
                     utilityRow
                 }
                 .opacity(showsMore || model.bodyCovered ? 0 : 1)
@@ -605,8 +611,8 @@ struct KeyboardSurfaceView: View {
         }
         .padding(.top, 4)
         .padding(.bottom, 6)
-        // Under the Chinese keyboard the surface is taller than its content: the bar's row stays at the top.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.bodyCovered ? .top : .center)
+        // At a typing keyboard's height the bar's row stays at the top.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.isTall ? .top : .center)
         .background(isHostedExtension ? Color.clear : HexTheme.bgDeep)
         .preferredColorScheme(isHostedExtension ? nil : .dark)
     }
@@ -708,33 +714,57 @@ struct KeyboardSurfaceView: View {
                 .accessibilityLabel("Working")
         } else {
             // Over the Chinese keyboard the Dictate button is covered: the same action sits here.
-            if model.bodyCovered {
-                reworkButton("mic.fill", label: String(localized: "Dictate"), palette: p) { model.onLocalDictateTap?() }
+            if model.isTall {
+                reworkButton("mic.fill", label: String(localized: "Dictate"), id: "bar-dictate", palette: p) { model.onLocalDictateTap?() }
             }
-            reworkButton("sparkles", label: String(localized: "Edit by voice"), palette: p) { model.onVoiceEdit?() }
+            reworkButton("sparkles", label: String(localized: "Edit by voice"), id: "bar-voice-edit", palette: p) { model.onVoiceEdit?() }
             reworkButton(
                 model.showsClipboard ? "keyboard.chevron.compact.down" : "doc.on.clipboard",
                 label: String(localized: "Clipboard"),
+                id: "bar-clipboard",
                 palette: p
             ) { model.onClipboardToggle?() }
-            Button {
-                model.onKeyFeedback?()
-                model.onPinyinTap?()
-            } label: {
-                Text(verbatim: "拼")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(p.textMuted)
-                    .frame(width: 30, height: 26)
-                    .contentShape(Rectangle())
+            // The other two keyboards: each keyboard shows the two it isn't.
+            if model.isTall {
+                reworkButton("waveform", label: String(localized: "Voice keyboard"), id: "bar-keyboard-voice", palette: p) {
+                    model.onKeyboardChange?(.voice)
+                }
+            } else {
+                keyboardButton("中", label: String(localized: "Chinese keyboard"), id: "bar-keyboard-chinese", palette: p) {
+                    model.onKeyboardChange?(.chinese)
+                }
+                keyboardButton("英", label: String(localized: "English keyboard"), id: "bar-keyboard-english", palette: p) {
+                    model.onKeyboardChange?(.english)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "Chinese nine-key keyboard"))
         }
+    }
+
+    private func keyboardButton(
+        _ title: String,
+        label: String,
+        id: String,
+        palette p: KeyboardChromePalette,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            model.onKeyFeedback?()
+            action()
+        } label: {
+            Text(verbatim: title)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(p.textMuted)
+                .frame(width: 30, height: 26)
+        }
+        .buttonStyle(TopBarTriggerButtonStyle(palette: p))
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 
     private func reworkButton(
         _ symbol: String,
         label: String,
+        id: String,
         palette p: KeyboardChromePalette,
         action: @escaping () -> Void
     ) -> some View {
@@ -749,6 +779,7 @@ struct KeyboardSurfaceView: View {
         }
         .buttonStyle(TopBarTriggerButtonStyle(palette: p))
         .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 
     /// A language to translate into: a tap picks it and turns Translate on.

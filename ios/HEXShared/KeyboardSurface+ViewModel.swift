@@ -108,6 +108,16 @@ nonisolated enum KeyboardDictationBlock: Equatable, Sendable {
 
 /// The dictation bar's state: its phase, the style and language trays, the message and
 /// transcript, and the clock the surface reads. Kept beside the surface view.
+/// Hex's three keyboards. Each is a whole keyboard at its own height; one replaces another.
+enum HexKeyboardKind: String, Sendable {
+    /// The dictation bar.
+    case voice
+    /// The Chinese nine-key keyboard.
+    case chinese
+    /// The full letter keyboard.
+    case english
+}
+
 @MainActor
 final class KeyboardViewModel: ObservableObject {
     enum PickerTray: Equatable {
@@ -336,6 +346,11 @@ final class KeyboardViewModel: ObservableObject {
     @Published var showsClipboard = false
     /// The Chinese keyboard covers everything under the bar's row.
     @Published var bodyCovered = false
+    /// The surface stands at a typing keyboard's height (the Chinese keyboard is the keyboard):
+    /// while its keys step aside for a dictation or the clipboard, the bar fills that height.
+    @Published var isTall = false
+    /// Candidates are in the bar's row.
+    @Published var topBarCovered = false
     @Published var clipboardItems: [ClipboardItem] = []
     /// A swipe up on delete just cleared the field: the key undoes it for a few seconds.
     @Published var offersUndoClear = false
@@ -390,8 +405,8 @@ final class KeyboardViewModel: ObservableObject {
     var onInsertText: ((String) -> Void)?
     /// The dictation bar's emoji key: the full keyboard's emoji panel opens in its place.
     var onEmojiTap: (() -> Void)?
-    /// The bar's 拼 key: the Chinese nine-key keyboard.
-    var onPinyinTap: (() -> Void)?
+    /// The bar's 中, 英 and voice keys: the keyboard to change to.
+    var onKeyboardChange: ((HexKeyboardKind) -> Void)?
     var onDelete: (() -> Void)?
     /// The bar's clipboard button: the panel opens (and takes what was just copied) or closes.
     var onClipboardToggle: (() -> Void)?
