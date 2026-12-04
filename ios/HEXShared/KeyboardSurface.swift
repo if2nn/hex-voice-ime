@@ -587,9 +587,9 @@ struct KeyboardSurfaceView: View {
                     primaryStage
                     utilityRow
                 }
-                .opacity(showsMore ? 0 : 1)
-                .allowsHitTesting(!showsMore)
-                .accessibilityHidden(showsMore)
+                .opacity(showsMore || model.bodyCovered ? 0 : 1)
+                .allowsHitTesting(!showsMore && !model.bodyCovered)
+                .accessibilityHidden(showsMore || model.bodyCovered)
                 if model.showsClipboard && !isStageActive {
                     clipboardPanel(palette: palette)
                         .transition(.opacity)

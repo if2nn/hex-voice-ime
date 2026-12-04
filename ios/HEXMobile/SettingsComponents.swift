@@ -24,6 +24,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case speech
     case assistant
     case captions
+    case meeting
     case journal
     case clipboard
     case pinyin
@@ -37,6 +38,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
         case .speech: String(localized: "Speech service")
         case .assistant: String(localized: "Language model")
         case .captions: String(localized: "Live captions")
+        case .meeting: String(localized: "Meeting recording")
         case .journal: String(localized: "Journal")
         case .clipboard: String(localized: "Clipboard")
         case .pinyin: String(localized: "Chinese keyboard")
@@ -52,6 +54,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
         case .speech: "mic"
         case .assistant: "sparkles"
         case .captions: "captions.bubble"
+        case .meeting: "record.circle"
         case .journal: "calendar"
         case .clipboard: "doc.on.clipboard"
         case .pinyin: "character.textbox"

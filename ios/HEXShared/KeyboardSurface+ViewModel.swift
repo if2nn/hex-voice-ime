@@ -334,6 +334,8 @@ final class KeyboardViewModel: ObservableObject {
     @Published var barPunctuation = CloudSettings.punctuationKeys(CloudSettings.defaultBarPunctuation)
     /// The clipboard panel is open in the bar's lower rows.
     @Published var showsClipboard = false
+    /// The Chinese keyboard covers everything under the bar's row.
+    @Published var bodyCovered = false
     @Published var clipboardItems: [ClipboardItem] = []
     /// A swipe up on delete just cleared the field: the key undoes it for a few seconds.
     @Published var offersUndoClear = false

@@ -44,6 +44,10 @@ final class NineKeyModel: ObservableObject {
     @Published private(set) var continuations: [String] = []
     @Published private(set) var pinned: String?
     @Published var showsNumbers = false
+    /// English words the keys also spell, offered among the characters.
+    @Published private(set) var english: [String] = []
+    /// Finds them; nil until the English word list is read.
+    var englishWords: (([UInt8]) -> [String])?
 
     var insert: (String) -> Void = { _ in }
     var deleteBackward: () -> Void = {}
@@ -144,6 +148,13 @@ final class NineKeyModel: ObservableObject {
         if !text.isEmpty { insert(text) }
     }
 
+    /// Enters an English word for the keys typed, in place of their characters.
+    func pickEnglish(_ word: String) {
+        clear()
+        insert(word)
+        continuations = []
+    }
+
     func insertContinuation(_ text: String) {
         insert(text)
         continuations = engine?.continuations(of: text) ?? []
@@ -177,6 +188,8 @@ final class NineKeyModel: ObservableObject {
 
     private func refresh() {
         rerankTask?.cancel()
+        // English is offered for a whole run of keys, before any of it is picked as Chinese.
+        english = picks.isEmpty ? (englishWords?(keys) ?? []) : []
         guard let engine, !keys.isEmpty else {
             candidates = []
             readings = []

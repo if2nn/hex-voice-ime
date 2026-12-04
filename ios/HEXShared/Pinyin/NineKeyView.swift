@@ -9,7 +9,7 @@ struct NineKeyView: View {
     var returnTitle: String
     var onFeedback: () -> Void
     var onReturn: () -> Void
-    var onBar: () -> Void
+    var onDictate: () -> Void
     var onEnglish: () -> Void
     var onNextKeyboard: (() -> Void)?
 
@@ -42,7 +42,7 @@ struct NineKeyView: View {
                             model.showsNumbers.toggle()
                         }
                         .frame(width: Self.smallKey)
-                        functionButton(symbol: "mic.fill", label: "听写") { onBar() }
+                        functionButton(symbol: "mic.fill", label: "听写") { onDictate() }
                             .frame(width: Self.smallKey)
                         Button {
                             onFeedback()
@@ -104,8 +104,15 @@ struct NineKeyView: View {
                     HStack(spacing: 2) {
                         Color.clear.frame(width: 4, height: 1).id("start")
                         if model.isComposing {
-                            ForEach(Array(model.candidates.enumerated()), id: \.offset) { index, candidate in
+                            // The two likeliest characters, then the English the keys spell, then the rest.
+                            ForEach(Array(model.candidates.prefix(2).enumerated()), id: \.offset) { index, candidate in
                                 candidateButton(candidate.text, first: index == 0) { model.pick(candidate) }
+                            }
+                            ForEach(model.english, id: \.self) { word in
+                                candidateButton(word, first: false) { model.pickEnglish(word) }
+                            }
+                            ForEach(Array(model.candidates.dropFirst(2).enumerated()), id: \.offset) { _, candidate in
+                                candidateButton(candidate.text, first: false) { model.pick(candidate) }
                             }
                         } else {
                             ForEach(Array(model.continuations.enumerated()), id: \.offset) { _, text in
@@ -115,6 +122,7 @@ struct NineKeyView: View {
                     }
                 }
                 .onChange(of: model.candidates) { proxy.scrollTo("start", anchor: .leading) }
+                .onChange(of: model.english) { proxy.scrollTo("start", anchor: .leading) }
             }
             .frame(height: Self.stripHeight - 13)
         }

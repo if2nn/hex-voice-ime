@@ -1436,6 +1436,11 @@ final class DictationController {
             return ""
 
         case .stopDictation:
+            // The Live Activity's Stop ends a meeting recording when that is what is running.
+            if MeetingRecorder.shared.isActive {
+                await MeetingRecorder.shared.stop()
+                return ""
+            }
             guard phase == .recording else { return transcript }
             finishRecording()
             if let task = transcriptionTask {

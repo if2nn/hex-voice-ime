@@ -1,3 +1,4 @@
+import Combine
 import os
 import SwiftUI
 import UIKit
@@ -833,7 +834,11 @@ final class KeyboardViewController: UIInputViewController {
             self?.observeDictationEdits(fromKeys: true)
         }
         viewModel.onEmojiTap = { [weak self] in self?.openBarEmojiPanel() }
-        viewModel.onPinyinTap = { [weak self] in self?.openNineKey() }
+        // The bar's 拼 brings the Chinese keyboard up under the bar, and takes it away again.
+        viewModel.onPinyinTap = { [weak self] in
+            guard let self else { return }
+            if self.nineKey == nil { self.openNineKey() } else { self.closeNineKey(remember: true) }
+        }
         viewModel.onDelete = { [weak self] in
             if let self, let log = self.typingLog {
                 let deleted = self.textDocumentProxy.documentContextBeforeInput?.last.map { String($0) }
@@ -1457,6 +1462,10 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Chinese nine-key
 
     private static let nineKeyOpenKey = "pinyin.open"
+    private static var englishNineKey: EnglishNineKey?
+    /// The bar's own row, which stays above the Chinese keyboard: 4 pt, the 40 pt bar, 2 pt.
+    private static let nineKeyBarHeight: CGFloat = 46
+    private var nineKeyWatch: AnyCancellable?
 
     /// The Chinese nine-key keyboard over the bar, as the emoji panel is. It stays the
     /// keyboard the next time one comes up, until its microphone key gives the bar back.
@@ -1486,6 +1495,18 @@ final class KeyboardViewController: UIInputViewController {
             self?.textDocumentProxy.deleteBackward()
             self?.observeDictationEdits(fromKeys: true)
         }
+        if let english = Self.englishNineKey {
+            model.englishWords = { english.words(for: $0) }
+        } else if let typing = TypingDecoderModel.bundled("en") {
+            // Read once per keyboard process, off the main thread; English shows once it is.
+            Task.detached(priority: .userInitiated) {
+                let english = EnglishNineKey(model: typing)
+                await MainActor.run { [weak self] in
+                    Self.englishNineKey = english
+                    self?.nineKeyModel?.englishWords = { english.words(for: $0) }
+                }
+            }
+        }
         let host = UIHostingController(rootView: nineKeyView(model))
         host.view.backgroundColor = .clear
         host.view.translatesAutoresizingMaskIntoConstraints = false
@@ -1495,16 +1516,30 @@ final class KeyboardViewController: UIInputViewController {
         NSLayoutConstraint.activate([
             host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            host.view.topAnchor.constraint(equalTo: view.topAnchor),
+            host.view.topAnchor.constraint(equalTo: surface.topAnchor, constant: Self.nineKeyBarHeight),
             host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         host.didMove(toParent: self)
-        surface.isHidden = true
+        // The bar's row stays, with everything it does; the keys cover what is under it,
+        // and step aside while the bar needs that room (a dictation, the clipboard, a tray).
+        viewModel.bodyCovered = true
+        nineKeyWatch = viewModel.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] in
+            self?.showNineKeyWhereFree()
+        }
         nineKey = host
         nineKeyModel = model
         UserDefaults(suiteName: KeyboardBridge.appGroup)?.set(true, forKey: Self.nineKeyOpenKey)
         typingLog?.ui("ninekey_open")
-        applyHeight(NineKeyView.height)
+        applyHeight(NineKeyView.height + Self.nineKeyBarHeight + barTopInset)
+        showNineKeyWhereFree()
+    }
+
+    private func showNineKeyWhereFree() {
+        guard let host = nineKey else { return }
+        let busy = viewModel.showsClipboard || viewModel.activeTray == .moreLanguages
+            || [.starting, .recording, .transcribing].contains(viewModel.stagePhase)
+        if host.view.isHidden != busy { host.view.isHidden = busy }
+        if viewModel.bodyCovered == busy { viewModel.bodyCovered = !busy }
     }
 
     private func nineKeyView(_ model: NineKeyModel) -> NineKeyView {
@@ -1517,7 +1552,7 @@ final class KeyboardViewController: UIInputViewController {
             ),
             onFeedback: { [weak self] in self?.viewModel.onKeyFeedback?() },
             onReturn: { [weak self] in self?.viewModel.onReturn?() },
-            onBar: { [weak self] in self?.closeNineKey(remember: true) },
+            onDictate: { [weak self] in self?.viewModel.onLocalDictateTap?() },
             onEnglish: { [weak self] in
                 guard let self else { return }
                 self.closeNineKey(remember: false)
@@ -1547,6 +1582,8 @@ final class KeyboardViewController: UIInputViewController {
         host.removeFromParent()
         nineKey = nil
         nineKeyModel = nil
+        nineKeyWatch = nil
+        viewModel.bodyCovered = false
         if remember {
             UserDefaults(suiteName: KeyboardBridge.appGroup)?.set(false, forKey: Self.nineKeyOpenKey)
             typingLog?.ui("ninekey_close")

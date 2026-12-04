@@ -127,6 +127,7 @@ final class SonioxStream {
     private let log: @Sendable (String) -> Void
     private let startedAt = Date()
     private var firstWordsAt: Date?
+    private var connected = false
 
     init(configuration: Configuration, sampleRate: Double, log: @escaping @Sendable (String) -> Void = { _ in }) {
         self.configuration = configuration
@@ -246,6 +247,11 @@ final class SonioxStream {
                 if case .data(let data) = message { self.pendingBytes -= data.count }
                 do {
                     try await socket.send(message)
+                    if !self.connected {
+                        // The first send returns once the connection is made.
+                        self.connected = true
+                        self.log("soniox: connected \(Int(Date().timeIntervalSince(self.startedAt) * 1000)) ms after opening")
+                    }
                 } catch {
                     self.fail(CloudError("Soniox send: \(Self.describe(error))"))
                     break

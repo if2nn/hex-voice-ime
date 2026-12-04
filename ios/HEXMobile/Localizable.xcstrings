@@ -7876,6 +7876,206 @@
           }
         }
       }
+    },
+    "Meeting recording" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会议录音"
+          }
+        }
+      }
+    },
+    "Meeting recording needs Soniox: add its key in Speech service." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会议录音需要 Soniox：请先在「语音识别服务」里填写 key。"
+          }
+        }
+      }
+    },
+    "Allow the microphone for Hex in Settings." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在系统设置里允许 Hex 使用麦克风。"
+          }
+        }
+      }
+    },
+    "Couldn’t create the recording file." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法创建录音文件。"
+          }
+        }
+      }
+    },
+    "Couldn’t open the microphone: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开麦克风：%@"
+          }
+        }
+      }
+    },
+    "Meeting recording stopped" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会议录音已停止"
+          }
+        }
+      }
+    },
+    "Hex was closed. What was recorded is kept; open Hex to see it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hex 被关闭了。已录的内容都保留着，打开 Hex 查看。"
+          }
+        }
+      }
+    },
+    "Meeting recording paused" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会议录音已暂停"
+          }
+        }
+      }
+    },
+    "Another app is using the microphone. Recording resumes when it is free." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他 App 正在使用麦克风，空出来后自动继续录音。"
+          }
+        }
+      }
+    },
+    "(Nothing was transcribed)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "（没有识别到文字）"
+          }
+        }
+      }
+    },
+    "[Recording was cut off after about %lld min]" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "［录音在约 %lld 分钟处中断］"
+          }
+        }
+      }
+    },
+    "Saved to the journal" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已存入每日记录"
+          }
+        }
+      }
+    },
+    "The last recording was cut off after about %lld min. What was recorded is in the journal, with its audio." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次录音在约 %lld 分钟处中断。已录的文字和音频都在每日记录里。"
+          }
+        }
+      }
+    },
+    "OK" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好"
+          }
+        }
+      }
+    },
+    "Paused: another app has the microphone" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已暂停：其他 App 占用了麦克风"
+          }
+        }
+      }
+    },
+    "Recording" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录音中"
+          }
+        }
+      }
+    },
+    "Stop and save" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止并保存"
+          }
+        }
+      }
+    },
+    "Saving…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在保存…"
+          }
+        }
+      }
+    },
+    "Start recording" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始录音"
+          }
+        }
+      }
+    },
+    "Recording goes on while you use other apps or lock the iPhone, and is shown in the Dynamic Island and on the Lock Screen, where it can be stopped. The orange microphone dot stays on, and it uses about as much battery as a phone call. A call or another app using the microphone pauses it. If iOS closes Hex, recording stops and can’t restart by itself: what was recorded up to then is kept and filed in the journal the next time Hex opens. The audio is saved with the journal entry (about 15 MB an hour)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切到其他 App 或锁屏后录音继续，灵动岛和锁屏上会显示状态和时长，并可在那里停止。录音期间屏幕上方的橙色麦克风点一直亮，耗电大致相当于一直在通话。来电或其他 App 占用麦克风时会暂停。如果系统关掉了 Hex，录音会停止且无法自动恢复：此前录下的内容都保留，下次打开 Hex 时存入每日记录。音频随记录一起保存（约 15 MB/小时）。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
