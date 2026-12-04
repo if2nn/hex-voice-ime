@@ -73,7 +73,7 @@ def main() -> None:
     out += struct.pack(f"<{len(order)}I", *order)
     out += struct.pack(f"<{len(units)}H", *units)
     out += struct.pack(f"<{len(chars)}H", *chars)
-    target = Path(__file__).resolve().parent.parent / "HEXShared/Pinyin/pinyin.bin"
+    target = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parent.parent / "HEXShared/Pinyin/pinyin.bin"
     target.write_bytes(out)
     print(f"{len(rows)} entries, {len(syllables)} syllables, {len(out)} bytes -> {target}")
 

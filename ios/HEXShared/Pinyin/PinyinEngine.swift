@@ -4,6 +4,9 @@ import Foundation
 /// keys, 1 between syllables), Chinese out. The dictionary is the Android Open Source
 /// Project's PinyinIME word list (Apache-2.0), packed by `scripts/build-pinyin-dict.py`,
 /// whose header describes the file.
+/// How much each word is used and which words follow which were counted from subtitles and
+/// web text (`scripts/build-pinyin-counts.py`, `scripts/build-pinyin-model.py`): a sentence
+/// typed in one go is read as the likeliest run of words, each judged by the one before.
 ///
 /// Its entries are sorted by their syllables, so the entries that start with some
 /// syllables are one range of them, narrowed a syllable at a time by binary search: a
@@ -68,17 +71,33 @@ nonisolated final class PinyinEngine: @unchecked Sendable {
     private let exact: [[UInt8]: [UInt16]]
     private let partial: [[UInt8]: [UInt16]]
     private var count: Int { starts.count - 1 }
+    /// Which words follow which (`pinyin-pairs.bin`, from `scripts/build-pinyin-pairs.py`):
+    /// "HXBG", version, pair count; the pairs' hashes (u32, sorted); how much likelier than
+    /// by itself the second word is after the first (u8, twentieths of a nat). Read where it
+    /// lies in the mapped file, never copied.
+    private let pairs: Data?
+    private let pairCount: Int
 
     static let bundled: PinyinEngine? = {
         for bundle in [Bundle.main, Bundle(for: PinyinEngine.self)] {
-            if let url = bundle.url(forResource: "pinyin", withExtension: "bin"), let engine = PinyinEngine(url: url) {
+            if let url = bundle.url(forResource: "pinyin", withExtension: "bin"),
+               let engine = PinyinEngine(url: url, pairs: bundle.url(forResource: "pinyin-pairs", withExtension: "bin")) {
                 return engine
             }
         }
         return nil
     }()
 
-    init?(url: URL) {
+    init?(url: URL, pairs pairsURL: URL? = nil) {
+        if let pairsURL, let mapped = try? Data(contentsOf: pairsURL, options: .alwaysMapped), mapped.count >= 12,
+           mapped.prefix(4) == Data("HXBG".utf8) {
+            let stated = Int(mapped.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self) })
+            pairs = mapped.count >= 12 + stated * 5 ? mapped : nil
+            pairCount = pairs == nil ? 0 : stated
+        } else {
+            pairs = nil
+            pairCount = 0
+        }
         guard let data = try? Data(contentsOf: url, options: .alwaysMapped), data.count > 20,
               data.prefix(4) == Data("HXPY".utf8) else { return nil }
         func word(_ index: Int) -> Int {
@@ -163,6 +182,27 @@ nonisolated final class PinyinEngine: @unchecked Sendable {
             if length(entry(middle, fuzzy: fuzzy)) <= depth { low = middle + 1 } else { high = middle }
         }
         return range.lowerBound..<low
+    }
+
+    // MARK: - Words in order
+
+    /// How much likelier `entry` is after `previous` than by itself: 0 for a pair not seen.
+    private func follows(_ previous: Int, _ entry: Int) -> Float {
+        guard let pairs else { return 0 }
+        var hash: UInt32 = 2_166_136_261
+        for unit in chars[Int(starts[previous])..<Int(starts[previous + 1])] { hash = (hash ^ UInt32(unit)) &* 16_777_619 }
+        hash = hash &* 16_777_619
+        for unit in chars[Int(starts[entry])..<Int(starts[entry + 1])] { hash = (hash ^ UInt32(unit)) &* 16_777_619 }
+        return pairs.withUnsafeBytes { raw in
+            var low = 0, high = pairCount
+            while low < high {
+                let middle = (low + high) / 2
+                let value = raw.loadUnaligned(fromByteOffset: 12 + middle * 4, as: UInt32.self)
+                if value == hash { return Float(raw[12 + pairCount * 4 + middle]) / 20 }
+                if value < hash { low = middle + 1 } else { high = middle }
+            }
+            return 0
+        }
     }
 
     // MARK: - Typed keys to words
@@ -265,7 +305,7 @@ nonisolated final class PinyinEngine: @unchecked Sendable {
         pinned: String? = nil,
         limit: Int = 60
     ) -> [Candidate] {
-        guard !keys.isEmpty, keys.count <= 48 else { return [] }
+        guard !keys.isEmpty, keys.count <= Self.longest else { return [] }
         let pinnedID = pinned.flatMap { syllableID[$0] }
         var first: [Match] = []
         matches(keys, from: 0, fuzzy: fuzzy, learned: learned, pinned: pinnedID, into: &first)
@@ -303,30 +343,63 @@ nonisolated final class PinyinEngine: @unchecked Sendable {
         return result
     }
 
-    /// More than any word's weight, so a sentence of fewer words wins.
-    private static let wordCost: Float = 20
+    /// The most keys read at once: a long sentence typed without stopping.
+    static let longest = 160
+    /// What each more word costs: the weights are logarithms of a share in a thousand
+    /// million, and a word not seen after the one before it is a little less likely still.
+    private static let wordCost: Float = 23.5
+    /// How much a pair of words seen together counts, and how many readings of the keys
+    /// so far are kept at each point.
+    private static let pairWeight: Float = 1
+    private static let beam = 6
 
-    /// The likeliest words that together take all the keys, when that is more than one word.
+    private struct Path {
+        var score: Float
+        var match: Match
+        /// The path it continues: its place among the paths that end where this word starts.
+        var before: Int
+    }
+
+    /// The likeliest words that together take all the keys, when that is more than one word:
+    /// each word by how much it is used and by how well it follows the one before.
     private func sentence(_ keys: [UInt8], first: [Match], fuzzy: Bool, learned: Learned) -> Candidate? {
-        var best: [(score: Float, match: Match?)?] = Array(repeating: nil, count: keys.count + 1)
-        best[0] = (0, nil)
+        var paths: [[Path]] = Array(repeating: [], count: keys.count + 1)
         for start in 0..<keys.count {
-            guard let here = best[start] else { continue }
+            if start > 0 {
+                guard !paths[start].isEmpty else { continue }
+                paths[start].sort { $0.score > $1.score }
+                if paths[start].count > Self.beam { paths[start].removeLast(paths[start].count - Self.beam) }
+            }
             var found: [Match] = []
             if start == 0 { found = first } else { matches(keys, from: start, fuzzy: fuzzy, learned: learned, pinned: nil, into: &found) }
             for match in found {
                 // Longer words read better than the same keys as single characters.
-                let score = here.score + match.score - Self.wordCost
-                if best[match.end].map({ score > $0.score }) ?? true { best[match.end] = (score, match) }
+                let own = match.score - Self.wordCost
+                var best: Path?
+                if start == 0 {
+                    best = Path(score: own, match: match, before: -1)
+                } else {
+                    for (index, path) in paths[start].enumerated() {
+                        let score = path.score + own + Self.pairWeight * follows(path.match.entry, match.entry)
+                        if best.map({ score > $0.score }) ?? true { best = Path(score: score, match: match, before: index) }
+                    }
+                }
+                guard let best else { continue }
+                // One path for each last word: what follows depends on nothing before it.
+                if let same = paths[match.end].firstIndex(where: { $0.match.entry == match.entry }) {
+                    if best.score > paths[match.end][same].score { paths[match.end][same] = best }
+                } else {
+                    paths[match.end].append(best)
+                }
             }
         }
-        var words: [Match] = []
-        var position = keys.count
-        while position > 0, let match = best[position]?.match {
-            words.append(match)
-            position = match.start
+        guard var path = paths[keys.count].max(by: { $0.score < $1.score }) else { return nil }
+        var words = [path.match]
+        while path.before >= 0 {
+            path = paths[path.match.start][path.before]
+            words.append(path.match)
         }
-        guard position == 0, words.count > 1 else { return nil }
+        guard words.count > 1 else { return nil }
         words.reverse()
         return Candidate(
             text: words.map { text($0.entry) }.joined(),

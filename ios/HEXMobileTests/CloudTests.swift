@@ -158,6 +158,19 @@ final class CloudTests: XCTestCase {
         XCTAssertTrue(engine.candidates(keys("ni hao"), pinned: "mi").allSatisfy { $0.syllables.first == "mi" })
     }
 
+    func testALongSentenceTypedInOneGoReadsAsItsLikeliestWords() throws {
+        let engine = try XCTUnwrap(PinyinEngine.bundled)
+        // Each word is judged by the one before it, and a sentence is not cut off at 48 keys.
+        for (pinyin, text) in [
+            ("wo yi jing ba dai ma ti jiao dao cang ku li le", "我已经把代码提交到仓库里了"),
+            ("ni bang wo kan yi xia zhe ge wen jian you mei you wen ti", "你帮我看一下这个文件有没有问题"),
+            ("wo men xian ba zhe ge wen ti jie jue le zai shuo bie de", "我们先把这个问题解决了再说别的"),
+            ("zhe jian shi qing bi jiao zhao ji xi wang jin tian neng gou chu li wan", "这件事情比较着急希望今天能够处理完"),
+        ] {
+            XCTAssertEqual(engine.candidates(keys(pinyin)).first?.text, text)
+        }
+    }
+
     func testFuzzyPinyinAndWhatWasPickedBefore() throws {
         let engine = try XCTUnwrap(PinyinEngine.bundled)
         // "zong guo" typed for 中国.

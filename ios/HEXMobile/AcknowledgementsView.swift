@@ -45,6 +45,20 @@ struct AcknowledgementsView: View {
     /// and Parakeet Ultra for Settings › Dictation › Model: Multilingual); keep in step with ios/README.md.
     static let entries: [Entry] = [
         Entry(
+            title: "Chinese keyboard: words and their order",
+            body: """
+            The nine-key keyboard's words and their pinyin come from the Android Open Source \
+            Project's PinyinIME dictionary (Copyright 2009 The Android Open Source Project), \
+            licensed under the Apache License 2.0 (apache.org/licenses/LICENSE-2.0). How often \
+            each word is used, and which words follow which, were counted from OpenSubtitles \
+            2018's Chinese subtitles in the OPUS collection (opus.nlpl.eu/OpenSubtitles; \
+            opensubtitles.org; P. Lison and J. Tiedemann, LREC 2016) and from the Leipzig \
+            Corpora Collection's Chinese web download for 2015 (wortschatz-leipzig.de/en/download), \
+            licensed under Creative Commons Attribution 4.0 (creativecommons.org/licenses/by/4.0). \
+            Hex keeps only the counts.
+            """
+        ),
+        Entry(
             title: "Google Books Ngram data",
             body: """
             Spatial autocorrect's word and word-pair frequencies, German's capitalisation \
