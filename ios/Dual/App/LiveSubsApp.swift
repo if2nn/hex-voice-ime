@@ -3,49 +3,120 @@ import ReplayKit
 import Observation
 import UIKit
 
-/// Live captions and screen-audio transcription (Dual), as one view the Hex app presents.
+/// Hex's colours and shapes (`HexTheme`), which this module can't import: the captions' pages
+/// are drawn as the app's own settings pages are.
+enum DualTheme {
+ static let background = Color(red: 0x0A / 255.0, green: 0x0B / 255.0, blue: 0x0D / 255.0)
+ static let card = Color(red: 0x11 / 255.0, green: 0x13 / 255.0, blue: 0x16 / 255.0)
+ static let control = Color(red: 0x20 / 255.0, green: 0x23 / 255.0, blue: 0x29 / 255.0)
+ static let text = Color.white.opacity(0.94)
+ static let muted = Color.white.opacity(0.56)
+ static let divider = Color.white.opacity(0.06)
+ static let contrast = Color.white.opacity(0.96)
+ static let onContrast = Color(red: 0x0A / 255.0, green: 0x0B / 255.0, blue: 0x0D / 255.0)
+ static let warning = Color(red: 0xFF / 255.0, green: 0x95 / 255.0, blue: 0x00 / 255.0)
+ static let cardRadius: CGFloat = 18
+ static let margin: CGFloat = 16
+}
+
+/// Live captions and screen-audio transcription (Dual), as a page of the Hex app: pushed from
+/// its home screen like the settings pages, with the Soniox key the keyboard uses.
 @available(iOS 26.0, *)
-public struct DualRootView: View {
+public struct DualCaptionsPage: View {
  @State private var settings = SettingsStore()
  @State private var history = HistoryStore()
  @State private var pip = CaptionPiP()
  private static let installed: Void = Diagnostics.install()
  public init() { Self.installed }
  public var body: some View {
-  RootView()
+  LiveView()
    .environment(settings)
    .environment(history)
    .environment(pip)
-   .preferredColorScheme(.dark)
+   .onAppear {
+    settings.refreshKey()
+    pip.settings = settings.settings
+    #if DEBUG
+    if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-history") { history.seedForUITests() }
+    if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-caption") { pip.enableCaptionFixture() }
+    #endif
+    history.refresh()
+   }
+   .onChange(of: settings.settings) { _, value in
+    settings.persist()
+    pip.settings = value.normalized()
+   }
+   .onChange(of: pip.phase) { _, phase in if phase != .running { history.refresh() } }
  }
 }
 
-@available(iOS 26.0, *)
-struct RootView: View {
- @Environment(SettingsStore.self) private var settings
- @Environment(HistoryStore.self) private var history
- @Environment(CaptionPiP.self) private var pip
- @State private var tab = "live"
+// MARK: - Page pieces
+
+struct DualHeader: View {
+ let title: String
  var body: some View {
-  TabView(selection: $tab) {
-   Tab("字幕", systemImage: "captions.bubble", value: "live") { LiveView() }
-   Tab("历史", systemImage: "clock.arrow.circlepath", value: "history") { HistoryListView() }
-   Tab("设置", systemImage: "slider.horizontal.3", value: "settings") { SettingsView() }
-   Tab("诊断", systemImage: "stethoscope", value: "diagnostics") { DiagnosticsView() }
+  Text(title).font(.subheadline.weight(.medium)).foregroundStyle(DualTheme.muted)
+   .padding(.leading, 16).padding(.top, 12)
+ }
+}
+
+struct DualDivider: View {
+ var body: some View { Rectangle().fill(DualTheme.divider).frame(height: 1).padding(.leading, 16) }
+}
+
+/// A settings row: its name, then its control.
+struct DualRow<Content: View>: View {
+ let title: String
+ @ViewBuilder var content: Content
+ var body: some View {
+  HStack(spacing: 12) {
+   Text(title).foregroundStyle(DualTheme.text)
+   Spacer(minLength: 8)
+   content
   }
-  .onAppear {
-   pip.settings = settings.settings
-   #if DEBUG
-   if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-history") { history.seedForUITests() }
-   if ProcessInfo.processInfo.arguments.contains("--ui-testing-seed-caption") { pip.enableCaptionFixture() }
-   #endif
-   history.refresh()
+  .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 46)
+ }
+}
+
+struct DualNote: View {
+ let text: String
+ var body: some View {
+  Text(text).font(.footnote).foregroundStyle(DualTheme.muted)
+   .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 10)
+ }
+}
+
+struct DualLinkLabel: View {
+ let title: String
+ let icon: String
+ var body: some View {
+  HStack(spacing: 12) {
+   Image(systemName: icon).font(.system(size: 16)).foregroundStyle(DualTheme.muted).frame(width: 22)
+   Text(title).foregroundStyle(DualTheme.text)
+   Spacer()
+   Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(DualTheme.muted)
   }
-  .onChange(of: settings.settings) { _, value in
-   settings.persist()
-   pip.settings = value.normalized()
-  }
-  .onChange(of: pip.phase) { _, phase in if phase != .running { history.refresh() } }
+  .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
+ }
+}
+
+/// The page's one filled button, as Hex's own.
+struct DualPrimaryButtonStyle: ButtonStyle {
+ @Environment(\.isEnabled) private var enabled
+ func makeBody(configuration: Configuration) -> some View {
+  configuration.label
+   .font(.body.weight(.semibold)).foregroundStyle(DualTheme.onContrast)
+   .frame(maxWidth: .infinity).padding(.vertical, 13)
+   .background(DualTheme.contrast.opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.35), in: Capsule())
+ }
+}
+
+struct DualQuietButtonStyle: ButtonStyle {
+ func makeBody(configuration: Configuration) -> some View {
+  configuration.label
+   .font(.subheadline).foregroundStyle(DualTheme.text)
+   .padding(.horizontal, 12).padding(.vertical, 8)
+   .background(DualTheme.control.opacity(configuration.isPressed ? 0.6 : 1), in: Capsule())
  }
 }
 
@@ -55,66 +126,142 @@ struct RootView: View {
 struct LiveView: View {
  @Environment(CaptionPiP.self) private var pip
  @Environment(SettingsStore.self) private var settings
+ @Environment(HistoryStore.self) private var history
  var body: some View {
-  NavigationStack {
-   ScrollView {
-    VStack(alignment: .leading, spacing: 18) {
-     VStack(alignment: .leading, spacing: 6) {
-      Text("听见世界，看懂每一句").font(.largeTitle.weight(.bold))
-      Text("系统声音只送往你自己的 Soniox 账户。").foregroundStyle(.secondary)
-     }
-     VideoSurface(pip: pip)
-      .aspectRatio(CGFloat(CaptionCanvas.aspect(for: settings.settings)), contentMode: .fit)
-      .frame(maxWidth: .infinity)
-      .background(Color.black)
-      .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-      .accessibilityIdentifier("pip.preview")
-     #if DEBUG
-     if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
-      Text(pip.frameLabel).font(.caption2.monospaced()).foregroundStyle(.secondary).accessibilityIdentifier("pip.frame.size")
-     }
-     #endif
+  @Bindable var store = settings
+  ScrollView {
+   VStack(alignment: .leading, spacing: 16) {
+    VideoSurface(pip: pip)
+     .aspectRatio(CGFloat(CaptionCanvas.aspect(for: settings.settings)), contentMode: .fit)
+     .frame(maxWidth: .infinity)
+     .background(Color.black)
+     .clipShape(RoundedRectangle(cornerRadius: DualTheme.cardRadius, style: .continuous))
+     .accessibilityIdentifier("pip.preview")
+    #if DEBUG
+    if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
+     Text(pip.frameLabel).font(.caption2.monospaced()).foregroundStyle(DualTheme.muted).accessibilityIdentifier("pip.frame.size")
+    }
+    #endif
 
-     if pip.phase == .stopped || pip.phase == .stale {
-      SectionCard {
-       Label(pip.phase == .stopped ? "录屏已停止" : "录屏信号中断", systemImage: "exclamationmark.triangle.fill")
-        .font(.headline).foregroundStyle(.yellow)
-       Text("系统录屏结束后字幕不会再更新。点「重新开始」再次开启。").font(.callout)
-       Button("重新开始") { pip.oneTapStart() }.buttonStyle(.glassProminent).accessibilityIdentifier("start.again")
-      }.accessibilityIdentifier("broadcast.stopped.banner")
-     }
-
-     SectionCard {
-      Button { pip.oneTapStart() } label: {
-       Label(pip.phase == .running ? "开启悬浮字幕" : "开始", systemImage: "play.fill")
-        .font(.title3.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 6)
+    SectionCard {
+     VStack(alignment: .leading, spacing: 10) {
+      if pip.phase == .stopped || pip.phase == .stale {
+       Label(pip.phase == .stopped ? "录屏已停止，字幕不会再更新" : "录屏信号中断", systemImage: "exclamationmark.triangle.fill")
+        .font(.subheadline).foregroundStyle(DualTheme.warning)
+        .accessibilityIdentifier("broadcast.stopped.banner")
       }
-      .buttonStyle(.glassProminent).tint(.orange)
+      Button { pip.oneTapStart() } label: {
+       Label(pip.phase == .running ? "开启悬浮字幕" : (pip.phase == .stopped || pip.phase == .stale ? "重新开始" : "开始"), systemImage: "play.fill")
+      }
+      .buttonStyle(DualPrimaryButtonStyle())
       .disabled(!settings.hasKey)
       .accessibilityIdentifier("start.oneTap")
       if !settings.hasKey {
-       Text("先到「设置」保存 Soniox Key。").font(.callout).foregroundStyle(.orange).accessibilityIdentifier("start.needsKey")
+       Text("还没有 Soniox Key：回到首页，在「语音识别服务」里填一次，键盘和字幕共用。")
+        .font(.footnote).foregroundStyle(DualTheme.warning).accessibilityIdentifier("start.needsKey")
       }
-      HStack(spacing: 12) {
-       Button("只开悬浮字幕") { pip.arm(); pip.startPictureInPicture() }.buttonStyle(.glass).accessibilityIdentifier("pip.start")
-       Button("关闭悬浮字幕") { pip.stopAll() }.buttonStyle(.glass).accessibilityIdentifier("pip.stop")
+      HStack(spacing: 8) {
+       Button("只开悬浮字幕") { pip.arm(); pip.startPictureInPicture() }.accessibilityIdentifier("pip.start")
+       Button("关闭悬浮字幕") { pip.stopAll() }.accessibilityIdentifier("pip.stop")
        Spacer()
-       BroadcastPicker(launcher: pip.launcher).frame(width: 44, height: 44).accessibilityIdentifier("broadcast.picker")
+       BroadcastPicker(launcher: pip.launcher).frame(width: 40, height: 40).accessibilityIdentifier("broadcast.picker")
       }
-      Text(pip.status).font(.callout.weight(.medium)).accessibilityIdentifier("pip.status")
-      Text(pip.captureStatus).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("capture.status")
+      .buttonStyle(DualQuietButtonStyle())
+      Text(pip.status).font(.footnote.weight(.medium)).foregroundStyle(DualTheme.text).accessibilityIdentifier("pip.status")
+      Text(pip.captureStatus).font(.caption).foregroundStyle(DualTheme.muted).accessibilityIdentifier("capture.status")
      }
+     .padding(16)
+    }
+    Text("点「开始」后，在系统录屏面板里选「Hex 字幕」并点「开始直播」（iOS 要求这一步由你点）。麦克风保持关闭。受版权保护的视频，系统可能给录屏静音。")
+     .font(.footnote).foregroundStyle(DualTheme.muted).padding(.horizontal, 4)
 
-     SectionCard {
-      Text("怎么用").font(.headline)
-      Text("1. 点「开始」：悬浮字幕窗弹出，同时打开系统录屏面板。\n2. 在面板里选「Hex 字幕」，点「开始直播」。麦克风保持关闭。\n3. 回到视频 App 播放，字幕显示在悬浮窗里。\n4. 录屏停止后悬浮窗会提示，回到这里点「重新开始」。")
-       .font(.callout).foregroundStyle(.secondary)
-      Text("iOS 不允许 App 自己开始系统录屏，第 2 步必须由你在系统面板里点一下。受版权保护的视频，系统可能给录屏静音。画中画同一时间只能有一个，视频 App 自己的画中画会顶替字幕窗。")
-       .font(.footnote).foregroundStyle(.secondary)
+    DualHeader(title: "语言")
+    SectionCard {
+     DualRow(title: "源语言") {
+      Picker("源语言", selection: $store.settings.languages.source) {
+       ForEach(Language.sources) { Text($0.name).tag($0.code) }
+      }.accessibilityIdentifier("settings.source")
      }
-    }.padding(20)
+     DualDivider()
+     DualRow(title: "目标语言") {
+      Picker("目标语言", selection: $store.settings.languages.target) {
+       ForEach(Language.all) { Text($0.name).tag($0.code) }
+      }.accessibilityIdentifier("settings.target")
+     }
+     DualNote(text: "下一次开始录屏时生效。源语言与目标语言相同时只转写不翻译。")
+    }
+
+    DualHeader(title: "显示")
+    SectionCard {
+     Picker("模式", selection: $store.settings.display) {
+      ForEach(DisplayMode.allCases) { Text($0.title).tag($0) }
+     }.pickerStyle(.segmented).padding(.horizontal, 12).padding(.vertical, 10).accessibilityIdentifier("settings.display")
+     DualDivider()
+     Picker("悬浮窗形状", selection: $store.settings.pipShape) {
+      ForEach(PiPShape.allCases) { Text($0.title).tag($0) }
+     }.pickerStyle(.segmented).padding(.horizontal, 12).padding(.vertical, 10).accessibilityIdentifier("settings.pipShape")
+     DualNote(text: store.settings.pipShape == .strip ? "长条：宽而扁的字幕条，约两行双语。" : "经典：高度随字号与行数变化。")
+    }
+
+    DualHeader(title: "字幕样式")
+    StyleSection()
+
+    SectionCard {
+     NavigationLink { HistoryListView().environment(history) } label: { DualLinkLabel(title: "字幕记录", icon: "clock.arrow.circlepath") }
+      .buttonStyle(.plain)
+     DualDivider()
+     NavigationLink { DiagnosticsView() } label: { DualLinkLabel(title: "诊断", icon: "stethoscope") }
+      .buttonStyle(.plain)
+    }
+    Text("每次字幕结束后，文字也会进当天的每日记录，随导出和 webhook 一起走。")
+     .font(.footnote).foregroundStyle(DualTheme.muted).padding(.horizontal, 4)
    }
-   .navigationTitle("双语字幕").navigationBarTitleDisplayMode(.inline)
+   .padding(.horizontal, DualTheme.margin).padding(.vertical, 12)
+  }
+  .background(DualTheme.background)
+  .tint(DualTheme.text)
+  .navigationTitle("同传字幕").navigationBarTitleDisplayMode(.inline)
+ }
+}
+
+/// The caption style's rows, with a preview above them.
+@available(iOS 26.0, *)
+struct StyleSection: View {
+ @Environment(SettingsStore.self) private var settings
+ var body: some View {
+  @Bindable var store = settings
+  SectionCard {
+   StylePreview(settings: store.settings)
+    .clipShape(UnevenRoundedRectangle(topLeadingRadius: DualTheme.cardRadius, topTrailingRadius: DualTheme.cardRadius))
+   VStack(alignment: .leading, spacing: 2) {
+    Text("字号 \(Int(store.settings.style.fontSize))").foregroundStyle(DualTheme.text)
+    Slider(value: $store.settings.style.fontSize, in: SubtitleStyle.fontRange, step: 1)
+     .accessibilityIdentifier("settings.fontSize")
+   }.padding(.horizontal, 16).padding(.vertical, 8)
+   DualDivider()
+   Stepper("每种文字最多 \(store.settings.style.lines) 行", value: $store.settings.style.lines, in: SubtitleStyle.lineRange)
+    .foregroundStyle(DualTheme.text).padding(.horizontal, 16).padding(.vertical, 8)
+    .accessibilityIdentifier("settings.lines")
+   DualDivider()
+   DualRow(title: "译文颜色") {
+    Picker("译文颜色", selection: $store.settings.style.translationColor) {
+     ForEach(CaptionColor.allCases) { Text($0.title).tag($0) }
+    }.accessibilityIdentifier("settings.translationColor")
+   }
+   DualDivider()
+   DualRow(title: "原文颜色") {
+    Picker("原文颜色", selection: $store.settings.style.originalColor) {
+     ForEach(CaptionColor.allCases) { Text($0.title).tag($0) }
+    }.accessibilityIdentifier("settings.originalColor")
+   }
+   DualDivider()
+   Toggle("译文在上", isOn: $store.settings.style.translationFirst)
+    .foregroundStyle(DualTheme.text).padding(.horizontal, 16).padding(.vertical, 8)
+    .accessibilityIdentifier("settings.order")
+   DualDivider()
+   Picker("位置", selection: $store.settings.style.position) {
+    ForEach(CaptionPosition.allCases) { Text($0.title).tag($0) }
+   }.pickerStyle(.segmented).padding(.horizontal, 12).padding(.vertical, 10).accessibilityIdentifier("settings.position")
   }
  }
 }
@@ -160,10 +307,9 @@ struct BroadcastPicker: UIViewRepresentable {
 struct SectionCard<Content: View>: View {
  @ViewBuilder var content: Content
  var body: some View {
-  VStack(alignment: .leading, spacing: 12) { content }
+  VStack(alignment: .leading, spacing: 0) { content }
    .frame(maxWidth: .infinity, alignment: .leading)
-   .padding(16)
-   .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+   .background(DualTheme.card, in: RoundedRectangle(cornerRadius: DualTheme.cardRadius, style: .continuous))
  }
 }
 
@@ -178,36 +324,34 @@ struct HistoryListView: View {
  }
  @Environment(HistoryStore.self) private var history
  var body: some View {
-  NavigationStack {
-   Group {
-    if history.entries.isEmpty {
-     ContentUnavailableView("还没有字幕记录", systemImage: "text.bubble",
-      description: Text("每次录屏的完整字幕会自动保存在这里。"))
-      .accessibilityIdentifier("history.empty")
-    } else {
-     List {
-      ForEach(history.entries) { entry in
-       NavigationLink(value: entry.id) {
-        VStack(alignment: .leading, spacing: 4) {
-         Text(entry.title).font(.headline)
-         Text(Self.subtitle(entry))
-          .font(.caption).foregroundStyle(.secondary)
-         if !entry.preview.isEmpty { Text(entry.preview).font(.callout).lineLimit(2) }
-        }
+  Group {
+   if history.entries.isEmpty {
+    ContentUnavailableView("还没有字幕记录", systemImage: "text.bubble",
+     description: Text("每次录屏的完整字幕会自动保存在这里。"))
+     .accessibilityIdentifier("history.empty")
+   } else {
+    List {
+     ForEach(history.entries) { entry in
+      NavigationLink { HistoryDetailView(entry: entry).environment(history) } label: {
+       VStack(alignment: .leading, spacing: 4) {
+        Text(entry.title).font(.headline).foregroundStyle(DualTheme.text)
+        Text(Self.subtitle(entry)).font(.caption).foregroundStyle(DualTheme.muted)
+        if !entry.preview.isEmpty { Text(entry.preview).font(.callout).foregroundStyle(DualTheme.text).lineLimit(2) }
        }
-       .accessibilityIdentifier("history.row")
       }
-      .onDelete { offsets in offsets.map { history.entries[$0] }.forEach(history.delete) }
+      .listRowBackground(DualTheme.card)
+      .accessibilityIdentifier("history.row")
      }
+     .onDelete { offsets in offsets.map { history.entries[$0] }.forEach(history.delete) }
     }
+    .scrollContentBackground(.hidden)
    }
-   .navigationTitle("历史记录")
-   .navigationDestination(for: String.self) { id in
-    if let entry = history.entries.first(where: { $0.id == id }) { HistoryDetailView(entry: entry) }
-   }
-   .refreshable { history.refresh() }
-   .onAppear { history.refresh() }
   }
+  .frame(maxWidth: .infinity, maxHeight: .infinity)
+  .background(DualTheme.background)
+  .navigationTitle("字幕记录").navigationBarTitleDisplayMode(.inline)
+  .refreshable { history.refresh() }
+  .onAppear { history.refresh() }
  }
 }
 
@@ -272,95 +416,7 @@ struct HistoryDetailView: View {
  }
 }
 
-// MARK: - Settings
-
-@available(iOS 26.0, *)
-struct SettingsView: View {
- @Environment(SettingsStore.self) private var store
- @FocusState private var keyFocused: Bool
- var body: some View {
-  @Bindable var store = store
-  NavigationStack {
-   Form {
-    Section {
-     SecureField(store.hasKey ? "已保存（输入新 Key 替换）" : "Soniox API Key", text: $store.keyDraft)
-      .textContentType(.password).autocorrectionDisabled().textInputAutocapitalization(.never)
-      .focused($keyFocused).submitLabel(.done).onSubmit { keyFocused = false }
-      .accessibilityIdentifier("key.input")
-     HStack {
-      Button("保存 Key") { store.saveKey(); keyFocused = false }.buttonStyle(.glass)
-       .disabled(store.keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-       .accessibilityIdentifier("key.save")
-      Button(store.testing ? "测试中…" : "测试连接") { store.testKey() }.buttonStyle(.glass)
-       .disabled(store.testing || (!store.hasKey && store.keyDraft.isEmpty))
-       .accessibilityIdentifier("key.test")
-     }
-     if !store.message.isEmpty { Text(store.message).font(.caption).accessibilityIdentifier("connection.status") }
-     #if DEBUG
-     if ProcessInfo.processInfo.arguments.contains("--ui-testing") {
-      Text("Stored length: \(store.storedKeyLength)").accessibilityIdentifier("key.persistedLength")
-     }
-     #endif
-    } header: { Text("Soniox Key") } footer: {
-     Text("和 Hex 键盘共用同一个 Soniox Key（也可以在 Hex › 设置 › 语音识别服务 里填）。Key 不写入字幕、日志或诊断。")
-    }
-
-    Section("语言") {
-     Picker("源语言", selection: $store.settings.languages.source) {
-      ForEach(Language.sources) { Text($0.name).tag($0.code) }
-     }.accessibilityIdentifier("settings.source")
-     Picker("目标语言", selection: $store.settings.languages.target) {
-      ForEach(Language.all) { Text($0.name).tag($0.code) }
-     }.accessibilityIdentifier("settings.target")
-     Text("语言在下一次开始录屏时生效。源语言与目标语言相同时只转写不翻译。").font(.caption).foregroundStyle(.secondary)
-    }
-
-    Section("显示") {
-     Picker("模式", selection: $store.settings.display) {
-      ForEach(DisplayMode.allCases) { Text($0.title).tag($0) }
-     }.pickerStyle(.segmented).accessibilityIdentifier("settings.display")
-     Text("当前：" + store.settings.display.title).font(.caption).foregroundStyle(.secondary)
-      .accessibilityIdentifier("settings.display.value")
-     Picker("悬浮窗形状", selection: $store.settings.pipShape) {
-      ForEach(PiPShape.allCases) { Text($0.title).tag($0) }
-     }.pickerStyle(.segmented).accessibilityIdentifier("settings.pipShape")
-     Text(store.settings.pipShape == .strip ? "长条：宽而扁的字幕条，约两行双语" : "经典：高度随字号与行数变化（preview 4 形状）")
-      .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("settings.pipShape.value")
-    }
-
-    Section("字幕样式") {
-     StylePreview(settings: store.settings).listRowInsets(EdgeInsets())
-     VStack(alignment: .leading) {
-      Text("字号 \(Int(store.settings.style.fontSize))")
-      Slider(value: $store.settings.style.fontSize, in: SubtitleStyle.fontRange, step: 1)
-       .accessibilityIdentifier("settings.fontSize")
-     }
-     Stepper("每种文字最多 \(store.settings.style.lines) 行", value: $store.settings.style.lines, in: SubtitleStyle.lineRange)
-      .accessibilityIdentifier("settings.lines")
-     Picker("译文颜色", selection: $store.settings.style.translationColor) {
-      ForEach(CaptionColor.allCases) { Text($0.title).tag($0) }
-     }.accessibilityIdentifier("settings.translationColor")
-     Picker("原文颜色", selection: $store.settings.style.originalColor) {
-      ForEach(CaptionColor.allCases) { Text($0.title).tag($0) }
-     }.accessibilityIdentifier("settings.originalColor")
-     VStack(alignment: .leading) {
-      Text("背景不透明度 \(Int(store.settings.style.backgroundOpacity * 100))%")
-      Slider(value: $store.settings.style.backgroundOpacity, in: SubtitleStyle.opacityRange)
-       .accessibilityIdentifier("settings.opacity")
-      Text("系统画中画窗口不能透明，悬浮字幕始终是黑底；这个设置用于 App 内预览的字幕底框。")
-       .font(.caption2).foregroundStyle(.secondary)
-     }
-     Toggle("译文在上", isOn: $store.settings.style.translationFirst).accessibilityIdentifier("settings.order")
-     Picker("位置", selection: $store.settings.style.position) {
-      ForEach(CaptionPosition.allCases) { Text($0.title).tag($0) }
-     }.pickerStyle(.segmented).accessibilityIdentifier("settings.position")
-    }
-   }
-   .scrollDismissesKeyboard(.interactively)
-   .navigationTitle("设置")
-  }
- }
-}
+// MARK: - Style preview
 
 /// SwiftUI preview of the caption style over a sample picture.
 @available(iOS 26.0, *)
@@ -402,24 +458,25 @@ struct DiagnosticsView: View {
   text = Diagnostics.previousSessionSummary + "\n\n" + SharedSigning.diagnosticText + "\n\n" + CaptureIPC.diagnosticText
  }
  var body: some View {
-  NavigationStack {
+  Group {
    ScrollView {
     VStack(alignment: .leading, spacing: 14) {
      HStack {
-      Button("刷新") { reload() }.buttonStyle(.glass)
-      Button("复制") { UIPasteboard.general.string = text; message = "已复制" }.buttonStyle(.glass).accessibilityIdentifier("diag.copy")
+      Button("刷新") { reload() }.buttonStyle(DualQuietButtonStyle())
+      Button("复制") { UIPasteboard.general.string = text; message = "已复制" }.buttonStyle(DualQuietButtonStyle()).accessibilityIdentifier("diag.copy")
       Button("导出") {
        if let url = Diagnostics.exportURL { share = url } else { message = "诊断日志暂时无法读取" }
-      }.buttonStyle(.glass).accessibilityIdentifier("diag.export")
+      }.buttonStyle(DualQuietButtonStyle()).accessibilityIdentifier("diag.export")
       if let share { ShareLink(item: share) { Image(systemName: "square.and.arrow.up") } }
      }
      if !message.isEmpty { Text(message).font(.caption) }
-     Text(text).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
+     Text(text).font(.system(.caption2, design: .monospaced)).foregroundStyle(DualTheme.text).textSelection(.enabled)
       .frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("diag.text")
-     Text("诊断只含固定事件名、计数、音频格式和电平，不含 Key、字幕原文或音频。").font(.caption2).foregroundStyle(.secondary)
+     Text("诊断只含固定事件名、计数、音频格式和电平，不含 Key、字幕原文或音频。").font(.caption2).foregroundStyle(DualTheme.muted)
     }.padding(20)
    }
-   .navigationTitle("诊断")
+   .background(DualTheme.background)
+   .navigationTitle("诊断").navigationBarTitleDisplayMode(.inline)
    .onAppear { reload() }
   }
  }

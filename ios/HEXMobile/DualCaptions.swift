@@ -1,35 +1,17 @@
 import DualKit
 import SwiftUI
 
-/// Home's way into live captions (Dual): the other apps' sound, transcribed and translated
-/// by Soniox in a floating caption window. The keyboard has no part in it.
-struct DualCaptionsCard: View {
-    @State private var showsCaptions = false
-
+/// Live captions (Dual) as one of the home screen's pages.
+struct DualCaptionsSettingsPage: View {
     var body: some View {
         if #available(iOS 26.0, *) {
-            SettingsCard {
-                Button {
-                    showsCaptions = true
-                } label: {
-                    SettingsLinkLabel(title: String(localized: "Live captions"), icon: "captions.bubble")
-                }
-                .buttonStyle(.plain)
-            }
-            .fullScreenCover(isPresented: $showsCaptions, onDismiss: { DualCaptionsJournal.importSessions() }) {
-                DualRootView()
-                    .overlay(alignment: .topTrailing) {
-                        Button {
-                            showsCaptions = false
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.title2)
-                                .symbolRenderingMode(.hierarchical)
-                                .foregroundStyle(.white)
-                                .padding(12)
-                        }
-                        .accessibilityLabel(String(localized: "Close"))
-                    }
+            DualCaptionsPage()
+                .toolbarBackground(HexTheme.bgDeep, for: .navigationBar)
+                .onDisappear { DualCaptionsJournal.importSessions() }
+        } else {
+            SettingsPageScaffold(title: "Live captions") {
+                Text("Live captions need iOS 26 or later.")
+                    .foregroundStyle(HexTheme.textMuted)
             }
         }
     }

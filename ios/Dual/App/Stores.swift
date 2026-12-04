@@ -8,16 +8,11 @@ final class SettingsStore {
  private static let defaultsKey = "LiveSubs.settings.v1"
  /// Views call persist() from onChange; no property observers under @Observable.
  var settings: AppSettings
- var keyDraft = ""
- var message = ""
- var testing = false
  var hasKey = false
- private var tester: Soniox?
 
  init() {
   settings = AppSettings.decode(UserDefaults.standard.data(forKey: Self.defaultsKey))
   hasKey = !Store.key().isEmpty
-  keyDraft = ""
   Store.saveSharedSettings(settings)
  }
  func persist() {
@@ -25,59 +20,8 @@ final class SettingsStore {
   UserDefaults.standard.set(settings.encoded(), forKey: Self.defaultsKey)
   Store.saveSharedSettings(settings)
  }
- var storedKeyLength: Int { Store.key().count }
- private var trimmed: String { keyDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
-
- private func saveMessage() -> String {
-  let scope = Store.saveScopeDescription
-  return "已保存（" + scope + "）" + (scope.hasPrefix("与 Hex") ? "" : "。广播扩展可能读不到，录屏前请检查诊断页")
- }
- func saveKey() {
-  do {
-   try Store.save(trimmed)
-   hasKey = true; keyDraft = ""
-   message = saveMessage()
-  } catch {
-   message = "保存失败 " + error.localizedDescription
-  }
- }
- /// Connects with the saved key and sends one second of silence.
- func testKey() {
-  if !trimmed.isEmpty {
-   do { try Store.save(trimmed); hasKey = true; keyDraft = "" } catch { message = "保存失败 " + error.localizedDescription; return }
-  }
-  let key = Store.key()
-  guard !key.isEmpty else { message = "请先填写 Soniox Key"; return }
-  testing = true
-  message = "连接 Soniox 并发送一秒静音…"
-  let c = Soniox(); tester = c
-  c.onStatus = { [weak self] s in Task { @MainActor in if self?.testing == true { self?.message = s } } }
-  c.onFatal = { [weak self] e in
-   Task { @MainActor in
-    guard let self, self.testing else { return }
-    self.message = "连接失败 " + e; self.finishTest()
-   }
-  }
-  c.onMessage = { [weak self] obj in
-   let code = (obj["error_code"] as? Int).map(String.init)
-   let valid = obj["tokens"] is [[String: Any]] || obj["finished"] as? Bool == true
-   Task { @MainActor in
-    guard let self, self.testing else { return }
-    if let code { self.message = "Soniox 返回错误，错误码 " + code; self.finishTest(); return }
-    guard valid else { return }
-    self.message = "已收到 Soniox 响应，连接可用"; self.finishTest()
-   }
-  }
-  c.start(key, config: SonioxConfig.json(settings.languages))
-  Task { @MainActor in
-   try? await Task.sleep(for: .seconds(1))
-   guard self.testing else { return }
-   c.send(Data(repeating: 0, count: 32_000), voiced: false)
-   try? await Task.sleep(for: .seconds(8))
-   if self.testing { self.message = "未收到有效识别响应，请检查 Key、网络或余额"; self.finishTest() }
-  }
- }
- private func finishTest() { testing = false; tester?.stop(); tester = nil }
+ /// The key is the one Hex's Speech service page keeps: looked up again whenever the page shows.
+ func refreshKey() { hasKey = !Store.key().isEmpty }
 }
 
 /// Caption history kept inside the app (Application Support/History).

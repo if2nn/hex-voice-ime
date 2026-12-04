@@ -368,8 +368,6 @@ struct ContentView: View {
                 }
             }
 
-            DualCaptionsCard()
-
             SettingsCard {
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -412,6 +410,8 @@ struct ContentView: View {
             SpeechServiceSettingsPage()
         case .assistant:
             LanguageModelSettingsPage()
+        case .captions:
+            DualCaptionsSettingsPage()
         case .journal:
             JournalSettingsPage()
         case .clipboard:

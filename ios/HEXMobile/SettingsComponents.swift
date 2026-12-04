@@ -23,6 +23,7 @@ enum HexLayout {
 enum SettingsPage: String, Hashable, CaseIterable {
     case speech
     case assistant
+    case captions
     case journal
     case clipboard
     case dictation
@@ -34,6 +35,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
         switch self {
         case .speech: String(localized: "Speech service")
         case .assistant: String(localized: "Language model")
+        case .captions: String(localized: "Live captions")
         case .journal: String(localized: "Journal")
         case .clipboard: String(localized: "Clipboard")
         case .dictation: String(localized: "Dictation")
@@ -47,6 +49,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
         switch self {
         case .speech: "mic"
         case .assistant: "sparkles"
+        case .captions: "captions.bubble"
         case .journal: "calendar"
         case .clipboard: "doc.on.clipboard"
         case .dictation: "waveform"
