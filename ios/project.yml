@@ -68,8 +68,11 @@ targets:
                 - hexwords
               public.mime-type:
                 - application/vnd.anomaly.hex-words+json
-        NSMicrophoneUsageDescription: Hex turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
-        NSSpeechRecognitionUsageDescription: Hex uses Apple's on-device speech recognition to turn what you say into text. Nothing you say is sent to a server.
+        NSMicrophoneUsageDescription: Hex turns what you say into text. With a speech service chosen in Hex, the audio is sent to that service; otherwise it stays on this iPhone.
+        NSSpeechRecognitionUsageDescription: Hex uses Apple's on-device speech recognition when no speech service is set, or when the service can't be reached.
+        # A speech service or language model on your own network (http:// on a LAN address).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
@@ -119,8 +122,11 @@ targets:
       path: HEXKeyboard/Info.plist
       properties:
         CFBundleDisplayName: Hex Keyboard
-        NSMicrophoneUsageDescription: Hex turns what you say into text on this iPhone. Audio never leaves it and is deleted once it's transcribed.
-        NSSpeechRecognitionUsageDescription: Hex uses Apple's on-device speech recognition to turn what you say into text. Nothing you say is sent to a server.
+        NSMicrophoneUsageDescription: Hex turns what you say into text. With a speech service chosen in Hex, the audio is sent to that service; otherwise it stays on this iPhone.
+        NSSpeechRecognitionUsageDescription: Hex uses Apple's on-device speech recognition when no speech service is set, or when the service can't be reached.
+        # A speech service or language model on your own network (http:// on a LAN address).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
