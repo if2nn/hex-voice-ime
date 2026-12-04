@@ -88,6 +88,33 @@ nonisolated struct CloudSettings: @unchecked Sendable {
         self.defaults = defaults
     }
 
+    // MARK: Kept across reinstalls
+
+    /// The service settings the app also keeps in its keychain: iOS empties the App Group's
+    /// container when Hex is deleted, or when a re-signed build gets a different group.
+    static let keptKeys = [
+        Key.speechProvider, Key.sonioxKey, Key.sonioxModel, Key.sonioxEndpoint, Key.languageHints,
+        Key.speechURL, Key.speechKey, Key.speechModel, Key.modelURL, Key.modelKey, Key.modelName,
+        Key.reasoning, Key.jevKey, Key.jevURL, Key.jevModel, Key.webhookURL, Key.webhookHeader,
+    ]
+    private static let seededKey = "cloud.kept.seeded"
+
+    /// Called by the app when it comes forward. A container that has never been seeded takes
+    /// what the keychain holds; after that the keychain follows the settings, so a key the
+    /// owner clears stays cleared.
+    func syncKept(read: () -> [String: String]?, write: ([String: String]) -> Void) {
+        guard let defaults else { return }
+        if !defaults.bool(forKey: Self.seededKey) {
+            for (key, value) in read() ?? [:] where Self.keptKeys.contains(key) && defaults.string(forKey: key) == nil {
+                defaults.set(value, forKey: key)
+            }
+            defaults.set(true, forKey: Self.seededKey)
+        }
+        var kept: [String: String] = [:]
+        for key in Self.keptKeys { kept[key] = defaults.string(forKey: key) }
+        if kept != read() ?? [:] { write(kept) }
+    }
+
     private func string(_ key: String, default value: String = "") -> String {
         let stored = defaults?.string(forKey: key)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return stored.isEmpty ? value : stored

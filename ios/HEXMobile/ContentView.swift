@@ -102,8 +102,13 @@ struct ContentView: View {
         .task { keyboardSpeech.start { dictation.engine } }
         // The journal's finished days go to the webhook whenever the app comes forward: iOS
         // gives no set hour to send them at.
+        .onChange(of: scenePhase) { _, phase in
+            // Leaving the app: whatever was typed into the settings pages reaches the keychain.
+            if phase != .active { KeptSettings.sync() }
+        }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
+            KeptSettings.sync()
             DualCaptionsJournal.importSessions()
             Task { await MeetingRecorder.shared.recoverIfNeeded() }
             // This build's full keyboard is English; Chinese is the nine-key keyboard.
