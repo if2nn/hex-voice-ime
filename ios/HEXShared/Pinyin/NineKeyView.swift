@@ -7,6 +7,8 @@ struct NineKeyView: View {
     var isDark: Bool
     var punctuation: [String]
     var returnTitle: String
+    /// Send, search, go: the return key is blue, as on the bar.
+    var returnIsAction = false
     var onFeedback: () -> Void
     var onReturn: () -> Void
     var onDictate: () -> Void
@@ -73,7 +75,8 @@ struct NineKeyView: View {
                         onFeedback()
                         if model.isComposing { model.enterLetters() } else { onReturn() }
                     } label: {
-                        keyFace(model.isComposing ? "确认" : returnTitle, fill: functionKey, size: 15)
+                        keyFace(model.isComposing ? "确认" : returnTitle, fill: returnIsAction && !model.isComposing ? Color.blue : functionKey, size: 15,
+                                ink: returnIsAction && !model.isComposing ? .white : nil)
                     }
                     .buttonStyle(NineKeyPress())
                     .frame(maxHeight: .infinity)
@@ -216,10 +219,10 @@ struct NineKeyView: View {
         .accessibilityLabel(label)
     }
 
-    private func keyFace(_ title: String, fill: Color, size: CGFloat) -> some View {
+    private func keyFace(_ title: String, fill: Color, size: CGFloat, ink: Color? = nil) -> some View {
         Text(title)
             .font(.system(size: size, weight: .medium))
-            .foregroundStyle(text)
+            .foregroundStyle(ink ?? text)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

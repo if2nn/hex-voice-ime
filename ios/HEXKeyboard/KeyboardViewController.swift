@@ -1550,6 +1550,7 @@ final class KeyboardViewController: UIInputViewController {
             returnTitle: Self.nineKeyReturnTitle(
                 textDocumentProxy.returnKeyType == .send && !CloudSettings().returnSends ? .default : textDocumentProxy.returnKeyType ?? .default
             ),
+            returnIsAction: viewModel.returnKey.isAction,
             onFeedback: { [weak self] in self?.viewModel.onKeyFeedback?() },
             onReturn: { [weak self] in self?.viewModel.onReturn?() },
             onDictate: { [weak self] in self?.viewModel.onLocalDictateTap?() },

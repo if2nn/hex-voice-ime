@@ -605,7 +605,8 @@ struct KeyboardSurfaceView: View {
         }
         .padding(.top, 4)
         .padding(.bottom, 6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Under the Chinese keyboard the surface is taller than its content: the bar's row stays at the top.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.bodyCovered ? .top : .center)
         .background(isHostedExtension ? Color.clear : HexTheme.bgDeep)
         .preferredColorScheme(isHostedExtension ? nil : .dark)
     }
