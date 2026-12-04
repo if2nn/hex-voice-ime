@@ -408,6 +408,8 @@ final class KeyboardViewModel: ObservableObject {
     /// The bar's 中, 英 and voice keys: the keyboard to change to.
     var onKeyboardChange: ((HexKeyboardKind) -> Void)?
     var onDelete: (() -> Void)?
+    /// A finger came down on the delete key: what this press deletes is what a clear's Undo adds back.
+    var onDeletePressBegan: (() -> Void)?
     /// The bar's clipboard button: the panel opens (and takes what was just copied) or closes.
     var onClipboardToggle: (() -> Void)?
     var onClipboardInsert: ((ClipboardItem) -> Void)?

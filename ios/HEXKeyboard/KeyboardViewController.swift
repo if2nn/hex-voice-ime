@@ -91,7 +91,7 @@ final class KeyboardViewController: UIInputViewController {
     /// What the last clear removed, while the delete key offers Undo.
     private var clearedText: String?
     private var keyDeleted = ""
-    private var keyDeletedAt = Date.distantPast
+    private var traitsTask: Task<Void, Never>?
     private lazy var barHaptics = UIImpactFeedbackGenerator(style: FullKeyboardView.keyTickStyle(hapticStrength))
     private var barCoreHaptics: CoreHapticsKeyTickDriver?
     /// Settings › Labs › Steadier key haptics as of the last bridge sync.
@@ -370,6 +370,7 @@ final class KeyboardViewController: UIInputViewController {
         updateKeyboardTraits()
         // After the traits: the field's return key is the Chinese keyboard's too.
         if let nineKeyModel { nineKey?.rootView = nineKeyView(nineKeyModel) }
+        followFieldTraits()
         followTypingLogField()
         fullKeyboard?.textDidChange()
         liveTyping.checkSent()
@@ -379,8 +380,25 @@ final class KeyboardViewController: UIInputViewController {
 
     /// The cursor moved or a selection changed: a Hangul run that is no longer right before
     /// the cursor commits, as its text is already in the field.
+    /// A field focused while the keyboard stays up reports its return key late, and not
+    /// always with a text change: the traits are read again shortly after.
+    private func followFieldTraits() {
+        traitsTask?.cancel()
+        traitsTask = Task { @MainActor [weak self] in
+            for delay in [150, 450, 900] {
+                try? await Task.sleep(for: .milliseconds(delay))
+                guard !Task.isCancelled, let self else { return }
+                self.updateKeyboardTraits()
+                if let model = self.nineKeyModel, self.nineKey?.rootView.returnIsAction != self.viewModel.returnKey.isAction {
+                    self.nineKey?.rootView = self.nineKeyView(model)
+                }
+            }
+        }
+    }
+
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
+        followFieldTraits()
         fullKeyboard?.engine.commitHangulIfHostMoved()
     }
 
@@ -846,6 +864,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         viewModel.onEmojiTap = { [weak self] in self?.openBarEmojiPanel() }
         viewModel.onKeyboardChange = { [weak self] kind in self?.change(to: kind) }
+        viewModel.onDeletePressBegan = { [weak self] in self?.keyDeleted = "" }
         viewModel.onDelete = { [weak self] in
             if let self, let log = self.typingLog {
                 let deleted = self.textDocumentProxy.documentContextBeforeInput?.last.map { String($0) }
@@ -1324,7 +1343,8 @@ final class KeyboardViewController: UIInputViewController {
                 try? await Task.sleep(for: .milliseconds(30))
             }
             // The press that became this swipe deleted first: Undo puts those back too.
-            if Date().timeIntervalSince(self.keyDeletedAt) < 1 { removed += self.keyDeleted }
+            // However long the swipe was held: the run of deletes it ended is what is kept.
+            removed += self.keyDeleted
             self.keyDeleted = ""
             guard !removed.isEmpty else { return }
             self.typingLog?.edit("clear", [TypingLogField("deletedCount", .int(removed.count)), TypingLogField("src", .string("bar"))])
@@ -1341,8 +1361,6 @@ final class KeyboardViewController: UIInputViewController {
 
     /// The delete key is about to take a character: kept briefly, for a clear that follows.
     private func noteKeyDelete() {
-        if Date().timeIntervalSince(keyDeletedAt) > 1 { keyDeleted = "" }
-        keyDeletedAt = Date()
         if let last = textDocumentProxy.documentContextBeforeInput?.last { keyDeleted = String(last) + keyDeleted }
     }
 
@@ -1607,7 +1625,8 @@ final class KeyboardViewController: UIInputViewController {
             },
             offersUndoClear: viewModel.offersUndoClear,
             onClearAll: { [weak self] in self?.viewModel.onClearAll?() },
-            onUndoClear: { [weak self] in self?.viewModel.onUndoClear?() }
+            onUndoClear: { [weak self] in self?.viewModel.onUndoClear?() },
+            onDeletePressBegan: { [weak self] in self?.keyDeleted = "" }
         )
     }
 

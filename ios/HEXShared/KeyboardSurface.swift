@@ -170,8 +170,13 @@ private struct TopBarHitTarget: ViewModifier {
                 minHeight: TopBarMetrics.height,
                 alignment: alignment
             )
-            // The row's padding above and below is the control's too.
-            .contentShape(Rectangle().inset(by: -4))
+            // The row's padding above and the gap below are the control's too: laid out
+            // larger for the tap area, then back to the row's size.
+            .padding(.top, 4)
+            .padding(.bottom, 3)
+            .contentShape(Rectangle())
+            .padding(.top, -4)
+            .padding(.bottom, -3)
     }
 }
 
@@ -222,6 +227,7 @@ private struct RepeatDeleteKey: View {
     var offersUndo = false
     var onClearAll: () -> Void = {}
     var onUndo: () -> Void = {}
+    var onPressBegan: () -> Void = {}
     let onDelete: () -> Void
     @State private var isPressing = false
     @State private var clearArmed = false
@@ -252,6 +258,7 @@ private struct RepeatDeleteKey: View {
                             isPressing = true
                             undoing = offersUndo
                             guard !undoing else { return }
+                            onPressBegan()
                             onDelete()
                             repeatTask = Task { @MainActor in
                                 try? await Task.sleep(for: .milliseconds(360))
@@ -1707,7 +1714,8 @@ struct KeyboardSurfaceView: View {
                 onUndo: {
                     model.onKeyFeedback?()
                     model.onUndoClear?()
-                }
+                },
+                onPressBegan: { model.onDeletePressBegan?() }
             ) {
                 model.onKeyFeedback?()
                 model.onDelete?()

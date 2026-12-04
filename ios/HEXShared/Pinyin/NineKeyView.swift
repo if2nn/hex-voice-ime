@@ -22,6 +22,7 @@ struct NineKeyView: View {
     var offersUndoClear = false
     var onClearAll: () -> Void = {}
     var onUndoClear: () -> Void = {}
+    var onDeletePressBegan: () -> Void = {}
 
     /// The keys, under the row the bar and the candidates share.
     static let keysHeight: CGFloat = 230
@@ -79,7 +80,8 @@ struct NineKeyView: View {
                         fill: functionKey,
                         // What is being typed goes first; the field is cleared only once it is empty.
                         offersUndo: offersUndoClear && !model.isComposing,
-                        onDelete: { onFeedback(); model.delete() },
+                        onPressBegan: onDeletePressBegan,
+                    onDelete: { onFeedback(); model.delete() },
                         onClearAll: { onFeedback(); if model.isComposing { model.clear() } else { onClearAll() } },
                         onUndo: { onFeedback(); onUndoClear() }
                     )
@@ -152,6 +154,7 @@ struct NineKeyView: View {
                     ink: text,
                     fill: functionKey,
                     offersUndo: offersUndoClear && !model.isComposing,
+                    onPressBegan: onDeletePressBegan,
                     onDelete: { onFeedback(); model.delete() },
                     onClearAll: { onFeedback(); if model.isComposing { model.clear() } else { onClearAll() } },
                     onUndo: { onFeedback(); onUndoClear() }
@@ -382,6 +385,7 @@ private struct NineKeyDelete: View {
     var ink: Color
     var fill: Color
     var offersUndo: Bool
+    var onPressBegan: () -> Void = {}
     var onDelete: () -> Void
     var onClearAll: () -> Void
     var onUndo: () -> Void
@@ -404,6 +408,7 @@ private struct NineKeyDelete: View {
                         isPressing = true
                         undoing = offersUndo
                         guard !undoing else { return }
+                        onPressBegan()
                         onDelete()
                         repeatTask = Task { @MainActor in
                             try? await Task.sleep(for: .milliseconds(360))
