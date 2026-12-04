@@ -14,7 +14,7 @@ struct PrivacySettingsPage: View {
             HStack(spacing: 7) {
                 Image(systemName: "lock.fill")
                     .font(.caption.weight(.medium))
-                Text("Everything stays on this iPhone")
+                Text("What Hex learns about your typing stays on this iPhone")
                     .font(.subheadline)
             }
             .foregroundStyle(HexTheme.textMuted)
@@ -76,16 +76,6 @@ struct PrivacySettingsPage: View {
                     }
                     .buttonStyle(.plain)
                 }
-            }
-
-            // What Send feedback sends, and when (FeedbackForm; the website's policy says the same).
-            if Feedback.isAvailable {
-                SettingsSectionHeader(title: "Feedback")
-                Text("Hex sends nothing unless you tap Send in Send feedback. The form lists exactly what goes with it. Your dictations, what you type and what Hex learned are never included.")
-                    .font(.footnote)
-                    .foregroundStyle(HexTheme.textMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 16)
             }
 
             // The one request Hex makes by itself, said as Android's Privacy page says its

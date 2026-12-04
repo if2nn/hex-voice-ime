@@ -55,7 +55,6 @@ struct ExperimentsSettingsPage: View {
     var body: some View {
         SettingsPageScaffold(title: "Labs") {
             dictationSection
-            languagesSection
             layoutSection
             typingSection
         }
@@ -95,39 +94,6 @@ struct ExperimentsSettingsPage: View {
                     { VoiceIsolationSettings().isEnabled = $0 }
                 )
             )
-
-            SettingsDivider()
-
-            SettingsToggleRow(
-                title: String(localized: "Clean up with Apple Intelligence"),
-                detail: cleanupAvailability.reason ?? String(localized: "Fixes misheard words on device"),
-                isOn: toggleBinding(
-                    { AppleIntelligenceCleanupSettings().isEnabled },
-                    { AppleIntelligenceCleanupSettings().isEnabled = $0 }
-                )
-            )
-            .disabled(!cleanupAvailability.isAvailable)
-
-            #if DEBUG
-            SettingsDivider()
-
-            SettingsToggleRow(
-                title: String(localized: "Clean up what I say v2"),
-                detail: cleanupV2Installed
-                    ? String(localized: "Fixes fillers, self-corrections, and punctuation on device")
-                    : String(localized: "Model not installed yet"),
-                isOn: toggleBinding(
-                    { CleanupV2Settings().isEnabled },
-                    { enabled in
-                        CleanupV2Settings().isEnabled = enabled
-                        if !enabled {
-                            CleanupV2Engine.shared.unload()
-                        }
-                    }
-                )
-            )
-            .disabled(!cleanupV2Installed)
-            #endif
         }
     }
 
@@ -192,22 +158,6 @@ struct ExperimentsSettingsPage: View {
                 title: String(localized: "Comma and period keys"),
                 detail: String(localized: "Comma and period beside the space bar"),
                 isOn: keyboardBinding(\.commaPeriodKeys)
-            )
-
-            SettingsDivider()
-
-            SettingsToggleRow(
-                title: String(localized: "Dvorak punctuation keys"),
-                detail: String(localized: "Adds comma, period and semicolon keys to the English Dvorak keyboard"),
-                isOn: keyboardBinding(\.dvorakPunctuation)
-            )
-
-            SettingsDivider()
-
-            SettingsToggleRow(
-                title: String(localized: "Quick accents"),
-                detail: String(localized: "Holding a letter selects its main accent, so letting go types it. Slide to pick another."),
-                isOn: keyboardBinding(\.quickAccents)
             )
 
             SettingsDivider()
