@@ -75,7 +75,8 @@ nonisolated struct KeyboardSelfDictation {
             return handed.reason
         }
         let languages = LanguageSettings(defaults: defaults)
-        if languages.keyboardNeedsHex(now: now) {
+        // A cloud speech service needs no speech model on the iPhone.
+        if CloudSettings(defaults: defaults).activeSpeechProvider == .onDevice, languages.keyboardNeedsHex(now: now) {
             return languages.keyboardLanguageUnavailable ? .languageUnavailable : .speechModel
         }
         if !hasMemoryToStart || Self.simulatesShortMemory(defaults) {

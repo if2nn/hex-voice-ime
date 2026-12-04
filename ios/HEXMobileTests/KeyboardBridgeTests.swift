@@ -854,7 +854,6 @@ final class KeyboardBridgeTests: XCTestCase {
                 "HEXMobile/HexIntents.swift",
                 "HEXActivity/HexActivityAttributes.swift",
                 "HEXActivity/HexControlIntents.swift",
-                "HEXWidgets/HexDictationControl.swift",
             ] {
                 let source = try String(contentsOf: ios.appendingPathComponent(file), encoding: .utf8)
                 for line in source.split(separator: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {

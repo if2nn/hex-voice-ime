@@ -50,7 +50,7 @@ final class KeyboardLiveDictation {
 
     /// Starts live words for a capture at `sampleRate`, or returns nil (today's behaviour)
     /// when neither switch wants them or memory is short.
-    static func start(sampleRate: Double, text: LiveDictationText?) -> KeyboardLiveDictation? {
+    static func start(sampleRate: Double, text: LiveDictationText?, cloud: SonioxStream? = nil) -> KeyboardLiveDictation? {
         guard let text else { return nil }
         let settings = LiveDictationSettings()
         // Words an earlier keyboard left are another dictation's: never replaced by this one's.
@@ -62,7 +62,14 @@ final class KeyboardLiveDictation {
             return nil
         }
         let live = KeyboardLiveDictation(text: text, sampleRate: sampleRate, settings: settings)
-        live.resolve()
+        if let cloud {
+            // The speech service's own words as it hears them: no recogniser runs here.
+            let words = CloudLiveWords()
+            cloud.onLive = { [weak words] in words?.onUpdate?($0) }
+            live.attach(words)
+        } else {
+            live.resolve()
+        }
         return live
     }
 
@@ -260,4 +267,14 @@ final class LiveTranscriptReplay: LiveTranscriptSource {
         task = nil
         onUpdate = nil
     }
+}
+
+/// A cloud stream's words for the preview. The stream is fed and stopped by the capture, not
+/// by the preview, so these do nothing.
+@MainActor
+final class CloudLiveWords: LiveTranscriptSource {
+    var onUpdate: ((LiveTranscript) -> Void)?
+    var onFailure: ((String) -> Void)?
+    func append(_ pcm: Data) {}
+    func stop() { onUpdate = nil }
 }

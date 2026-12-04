@@ -35,6 +35,8 @@ final class KeyboardLocalDictation {
     private struct AudioSink {
         var pcmFile: KeyboardPCMFile
         var live: KeyboardLiveDictation?
+        /// The speech service's real-time stream (Soniox), which hears the same chunks as the file.
+        var cloud: SonioxStream?
         /// Audio since a possible send (`holdForSend`), at most `KeyboardLiveTyping.sendConfirmation` of it.
         var sendHeld: [Data]?
 
@@ -44,6 +46,7 @@ final class KeyboardLocalDictation {
             } else {
                 pcmFile.append(data)
                 live?.append(data)
+                cloud?.append(data)
             }
         }
 
@@ -54,6 +57,8 @@ final class KeyboardLocalDictation {
 
         mutating func discard() {
             stopLive()
+            cloud?.cancel()
+            cloud = nil
             _ = pcmFile.close()
             try? FileManager.default.removeItem(at: pcmFile.url)
         }
@@ -694,9 +699,10 @@ final class KeyboardLocalDictation {
                 do {
                     let url = FileManager.default.temporaryDirectory.appendingPathComponent("keyboard-\(jobID).wav")
                     let pcmFile = try KeyboardPCMFile(url: url, sampleRate: sampleRate)
-                    let live = KeyboardLiveDictation.start(sampleRate: sampleRate, text: liveText)
+                    let cloud = KeyboardCloud.startStream(sampleRate: sampleRate, terms: state.job.preferences.recognitionHints)
+                    let live = KeyboardLiveDictation.start(sampleRate: sampleRate, text: liveText, cloud: cloud)
                     state.resources = .awaitingFirstAudio(
-                        sink: AudioSink(pcmFile: pcmFile, live: live),
+                        sink: AudioSink(pcmFile: pcmFile, live: live, cloud: cloud),
                         timeline: timeline
                     )
                 } catch {
@@ -842,6 +848,8 @@ final class KeyboardLocalDictation {
         let frames = old.close()
         try? FileManager.default.removeItem(at: old.url)
         sink.stopLive()
+        sink.cloud?.cancel()
+        sink.cloud = nil
         if let text = liveText, text.transcript != nil {
             text.begin(showsPreview: text.showsPreview, typesIntoField: text.typesIntoField)
         }
@@ -852,7 +860,8 @@ final class KeyboardLocalDictation {
             fail(UserFacingError.Context.microphone.fallback, detail: "Could not create audio file: \(Self.describe(error))")
             return nil
         }
-        sink.live = KeyboardLiveDictation.start(sampleRate: old.sampleRate, text: liveText)
+        sink.cloud = KeyboardCloud.startStream(sampleRate: old.sampleRate, terms: [])
+        sink.live = KeyboardLiveDictation.start(sampleRate: old.sampleRate, text: liveText, cloud: sink.cloud)
         let restartedAt = Date().timeIntervalSince1970
         KeyboardProbeLog.shared.write("sent after \(String(format: "%.1f", restartedAt - startedAt)) s, frames=\(frames): a new dictation from the next chunk \(KeyboardProbeLog.memory())")
         return restartedAt
@@ -945,14 +954,27 @@ final class KeyboardLocalDictation {
                 KeyboardInterruptedRecording.clear(jobID: record.jobID)
             }
             do {
-                let (heard, language, _) = try await KeyboardTranscription.transcribe(
-                    record.url, hints: preferences.recognitionHints, audioSeconds: record.seconds
+                let heard = try await KeyboardCloud.transcribe(
+                    record.url, stream: nil, hints: preferences.recognitionHints, audioSeconds: record.seconds
                 )
-                let steps = await DictationPipeline(preferences: preferences, language: language.identifier)
-                    .run(heard, translationSource: language.locale.language)
+                var polished = false
+                let steps = await DictationPipeline(
+                    preferences: preferences,
+                    language: heard.language.identifier,
+                    translationEngine: KeyboardCloud.translationEngine(for: heard)
+                ).run(
+                    heard.text,
+                    translationSource: KeyboardCloud.translationSource(for: heard),
+                    refine: KeyboardCloud.refine { polished = $0 }
+                )
                 guard !steps.formatted.isEmpty else { return }
+                let resultID = UUID().uuidString
+                KeyboardCloud.journal(
+                    id: resultID, text: steps.formatted, heard: heard, polished: polished,
+                    translated: steps.translated != nil, recording: record.url
+                )
                 Self.hold(
-                    resultID: UUID().uuidString,
+                    resultID: resultID,
                     text: steps.formatted,
                     heard: steps.translated == nil ? steps.heard : nil,
                     document: record.document,
@@ -1031,6 +1053,7 @@ final class KeyboardLocalDictation {
         releaseAudioSession()
         let job = state.job
         let file = sink.pcmFile
+        let stream = sink.cloud
         let seconds = Date().timeIntervalSince1970 - startedAt
         let frames = file.close()
         KeyboardProbeLog.shared.write("stopped after \(String(format: "%.1f", seconds)) s, frames=\(frames) \(KeyboardProbeLog.memory())")
@@ -1038,11 +1061,13 @@ final class KeyboardLocalDictation {
         Self.keepForSimulator(file.url)
         #endif
         guard !EmptyCapture.isTooShort(frames: frames, sampleRate: file.sampleRate) else {
+            stream?.cancel()
             try? FileManager.default.removeItem(at: file.url)
             endQuietly("too short to hold a word")
             return
         }
         guard #available(iOS 26.0, *) else {
+            stream?.cancel()
             setSession(.idle)
             return
         }
@@ -1061,22 +1086,40 @@ final class KeyboardLocalDictation {
             defer { Self.transcribingJobs.remove(job.id) }
             let started = Date()
             do {
-                let (heard, language, engine) = try await KeyboardTranscription.transcribe(url, hints: hints, audioSeconds: seconds)
-                // A recording left for the next keyboard stays until its text is held.
-                if !job.interrupted { try? FileManager.default.removeItem(at: url) }
-                let locale = language.identifier
-                // The app's steps (but Apple Intelligence's cleanup), snapshotted at capture start.
-                let pipeline = DictationPipeline(preferences: preferences, language: locale)
-                let steps = await pipeline.run(heard, translationSource: language.locale.language)
+                let cloudHeard = try await KeyboardCloud.transcribe(url, stream: stream, hints: hints, audioSeconds: seconds)
+                let heard = cloudHeard.text
+                let engine = cloudHeard.engine
+                let locale = cloudHeard.language.identifier
+                // The app's steps, snapshotted at capture start, with the language model's
+                // cleanup and the chosen translator in their places.
+                let pipeline = DictationPipeline(
+                    preferences: preferences,
+                    language: locale,
+                    translationEngine: KeyboardCloud.translationEngine(for: cloudHeard)
+                )
+                var polished = false
+                let steps = await pipeline.run(
+                    heard,
+                    translationSource: KeyboardCloud.translationSource(for: cloudHeard),
+                    refine: KeyboardCloud.refine { polished = $0 }
+                )
                 let translated = steps.translated
                 let text = steps.formatted
+                let resultID = UUID().uuidString
+                if !Task.isCancelled {
+                    KeyboardCloud.journal(
+                        id: resultID, text: text, heard: cloudHeard, polished: polished,
+                        translated: translated != nil, recording: url
+                    )
+                }
+                // A recording left for the next keyboard stays until its text is held.
+                if !job.interrupted { try? FileManager.default.removeItem(at: url) }
                 KeyboardProbeLog.shared.write("transcribed in \(String(format: "%.2f", Date().timeIntervalSince(started))) s: \(text.count) chars \(KeyboardProbeLog.memory())")
                 if let failure = steps.translationFailure {
                     KeyboardProbeLog.shared.write("pasted as spoken: \(failure.source)->\(failure.target) \(failure.reason.rawValue) \(failure.detail ?? "")")
                 }
                 guard !Task.isCancelled else { return }
                 // A translation's words can't be compared with what was heard, so it isn't learned from.
-                let resultID = UUID().uuidString
                 let learnable = translated == nil ? steps.heard : nil
                 guard let self, !job.interrupted else {
                     // The keyboard hid before it finished, or is gone: the next one delivers it.

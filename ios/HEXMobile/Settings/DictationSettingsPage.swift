@@ -113,13 +113,6 @@ struct DictationSettingsPage: View {
                 .frame(minHeight: 48)
 
                 DictationLanguageRow(dictation: dictation)
-
-                SettingsDivider()
-
-                TranslateDictationRow()
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .frame(minHeight: 50)
             }
 
             SettingsSectionHeader(title: "Formatting")
