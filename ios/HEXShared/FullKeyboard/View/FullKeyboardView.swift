@@ -30,10 +30,23 @@ final class FullKeyboardView: UIView {
     var onTextEdit: (() -> Void)?
     /// Undo dictation took the last dictation back.
     var onUndoDictation: (() -> Void)?
+    /// Delete, swiped up: the same clear and Undo as the dictation bar's delete key.
+    var onDeleteWillBegin: (() -> Bool)?
+    var onDeleteClear: (() -> Void)?
     /// The return key is about to type its line break.
     var onReturnKey: (() -> Void)?
 
     let stripView = KeyboardStripView()
+    private let clearTint: UIImageView = {
+        let view = UIImageView(image: UIImage(systemName: "trash.fill"))
+        view.contentMode = .center
+        view.tintColor = .white
+        view.backgroundColor = .systemRed
+        view.isHidden = true
+        view.isUserInteractionEnabled = false
+        view.clipsToBounds = true
+        return view
+    }()
     /// Width kept clear at the strip's leading edge (the keyboard's 中 and voice keys).
     var stripLeadingReserve: CGFloat = 0 { didSet { if stripLeadingReserve != oldValue { setNeedsLayout() } } }
     /// The strip's two-thumb selection: the range, then its actions (Settings › Labs).
@@ -184,6 +197,7 @@ final class FullKeyboardView: UIView {
 
         addSubview(stripView)
         addSubview(plane)
+        plane.addSubview(clearTint)
         addSubview(selectionStrip)
         addSubview(hexKey)
         addSubview(globeButton)
@@ -261,6 +275,17 @@ final class FullKeyboardView: UIView {
         hexKey.onMenuRelease = { [weak self] point in self?.forwardMenuPoint(point, release: true) }
 
         plane.onKeyDown = { [weak self] _ in self?.keyFeedback() }
+        plane.onDeleteWillBegin = { [weak self] in self?.onDeleteWillBegin?() ?? false }
+        plane.onDeleteClearArmed = { [weak self] armed in
+            // Red while letting go clears the field, as the bar's delete key turns.
+            guard let self else { return }
+            if armed, let key = self.engine.layout.keys.first(where: { $0.kind == .delete }) {
+                self.clearTint.frame = key.frame
+                self.clearTint.layer.cornerRadius = min(10, key.frame.height / 4)
+            }
+            self.clearTint.isHidden = !armed
+        }
+        plane.onDeleteClear = { [weak self] in self?.onDeleteClear?() }
         plane.onAccentMenuOpened = { [weak self] in self?.selectionFeedback() }
         engine.onSelectionStep = { [weak self] in self?.selectionFeedback() }
         engine.trackpadSelectionState.onHaptic = { [weak self] event in self?.trackpadHaptics.handle(event) }

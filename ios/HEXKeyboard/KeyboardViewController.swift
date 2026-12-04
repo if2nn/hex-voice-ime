@@ -91,6 +91,7 @@ final class KeyboardViewController: UIInputViewController {
     /// What the last clear removed, while the delete key offers Undo.
     private var clearedText: String?
     private var keyDeleted = ""
+    private var deletePressText: String?
     private var traitsTask: Task<Void, Never>?
     private lazy var barHaptics = UIImpactFeedbackGenerator(style: FullKeyboardView.keyTickStyle(hapticStrength))
     private var barCoreHaptics: CoreHapticsKeyTickDriver?
@@ -957,6 +958,26 @@ final class KeyboardViewController: UIInputViewController {
                 self?.allowsKeyHaptics ?? false
             }
             keyboard.onTextEdit = { [weak self] in self?.observeDictationEdits(fromKeys: true) }
+            keyboard.onDeleteWillBegin = { [weak self] in
+                guard let self else { return false }
+                if self.viewModel.offersUndoClear {
+                    self.undoClear()
+                    return true
+                }
+                self.deletePressText = self.textDocumentProxy.documentContextBeforeInput
+                return false
+            }
+            keyboard.onDeleteClear = { [weak self] in
+                guard let self else { return }
+                // What this press already deleted comes back with Undo too.
+                let now = self.textDocumentProxy.documentContextBeforeInput ?? ""
+                if let start = self.deletePressText, start.hasPrefix(now) {
+                    self.keyDeleted = String(start.dropFirst(now.count))
+                } else {
+                    self.keyDeleted = ""
+                }
+                self.clearField()
+            }
             keyboard.onUndoDictation = { [weak self] in
                 self?.dictationEdits.didUndo()
                 self?.logDictationEdits.didUndo()

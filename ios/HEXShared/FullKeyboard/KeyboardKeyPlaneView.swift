@@ -23,6 +23,14 @@ final class KeyboardKeyPlaneView: UIView {
     var lingeringKind: KeyKind? { didSet { if lingeringKind != oldValue { setNeedsDisplay() } } }
     /// Called on every key going down, for clicks and haptics.
     var onKeyDown: ((KeyKind) -> Void)?
+    /// A finger is about to press delete. True when the press was taken (it undid a clear).
+    var onDeleteWillBegin: (() -> Bool)?
+    /// Delete was swiped up: armed or let go of, then released while armed.
+    var onDeleteClearArmed: ((Bool) -> Void)?
+    var onDeleteClear: (() -> Void)?
+    /// Where the delete press began, and whether it has gone far enough up to clear the field.
+    private var deleteClear: (id: Int, startY: CGFloat, armed: Bool)?
+    private static let deleteClearRise: CGFloat = 36
     /// Called when long-press accents open.
     var onAccentMenuOpened: (() -> Void)?
 
@@ -623,6 +631,10 @@ final class KeyboardKeyPlaneView: UIView {
             engine.touchBegan(id: id, at: sample.point)
             return
         }
+        if engine.keyKind(at: sample.point) == .delete, onDeleteWillBegin?() == true {
+            onKeyDown?(.delete)
+            return
+        }
         // A swipe still under way types its word before this key's letter.
         swipe?.touchWillBegin()
         // The key's tick and click go first, on touch-down as Apple's do: the press's own work
@@ -640,6 +652,7 @@ final class KeyboardKeyPlaneView: UIView {
                 startDeleteRepeat()
                 deleteSwipe?.finish()
                 deleteSwipe = DeleteWordSwipe(engine: engine, touchID: id, startX: sample.point.x)
+                deleteClear = (id, sample.point.y, false)
             }
             if case .character = kind { armAccentTimer(for: id) }
             if kind == .space { armTrackpadHold(for: id) }
@@ -653,6 +666,16 @@ final class KeyboardKeyPlaneView: UIView {
             cancelAccentTimer(for: id)
             typingLog?.touch(.moved, id: id, sample: sample, key: nil, under: engine.layout.hitTest(sample.point))
             return
+        }
+        if var clear = deleteClear, clear.id == id {
+            let armed = clear.startY - sample.point.y >= Self.deleteClearRise
+            if armed != clear.armed {
+                clear.armed = armed
+                deleteClear = clear
+                if armed { stopDeleteRepeat() }
+                onDeleteClearArmed?(armed)
+            }
+            if armed { return }
         }
         let previousKey = engine.touches[id]?.key.kind
         engine.touchMoved(id: id, to: sample.point, time: sample.timestamp)
@@ -679,6 +702,16 @@ final class KeyboardKeyPlaneView: UIView {
             return
         }
         swipe?.forget(id)
+        if let clear = deleteClear, clear.id == id {
+            deleteClear = nil
+            if clear.armed {
+                finishDeleteSwipe(for: id)
+                engine.touchCancelled(id: id)
+                onDeleteClearArmed?(false)
+                onDeleteClear?()
+                return
+            }
+        }
         let lingering = lingerKind(forEnding: id)
         if engine.touches[id]?.key.kind == .delete { stopDeleteRepeat() }
         finishDeleteSwipe(for: id)
@@ -769,6 +802,10 @@ final class KeyboardKeyPlaneView: UIView {
             return
         }
         swipe?.forget(id)
+        if deleteClear?.id == id {
+            if deleteClear?.armed == true { onDeleteClearArmed?(false) }
+            deleteClear = nil
+        }
         if engine.touches[id]?.key.kind == .delete { stopDeleteRepeat() }
         finishDeleteSwipe(for: id)
         typingLog?.touch(.cancelled, id: id, sample: sample, key: engine.touches[id]?.key, under: engine.layout.hitTest(sample.point))
@@ -784,6 +821,8 @@ final class KeyboardKeyPlaneView: UIView {
         touchIDs.removeAll()
         for work in accentHoldWork.values { work.cancel() }
         accentHoldWork.removeAll()
+        if deleteClear?.armed == true { onDeleteClearArmed?(false) }
+        deleteClear = nil
         stopDeleteRepeat()
         deleteSwipe?.finish()
         deleteSwipe = nil
