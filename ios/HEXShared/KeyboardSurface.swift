@@ -638,6 +638,10 @@ struct KeyboardSurfaceView: View {
 
             // A note (the translation's, or why a dictation tap can't dictate here) takes the
             // bar's width with Open Hex and ✕ for its few seconds.
+            if barNote == nil, model.hasFullAccess, !isStageActive, model.onPolishLast != nil {
+                reworkButtons(palette: p)
+            }
+
             if let note = barNote {
                 noteActions(note, palette: p)
             } else if model.showsLanguageSwitch || model.showsTranslationSwitch {
@@ -650,6 +654,59 @@ struct KeyboardSurfaceView: View {
             }
         }
         .frame(height: TopBarMetrics.height)
+    }
+
+    /// Polish and Edit, for the text just dictated: the language model cleans it up, or changes
+    /// it as the next thing you say asks. A spinner stands in while it works.
+    @ViewBuilder
+    private func reworkButtons(palette p: KeyboardChromePalette) -> some View {
+        if model.cloudBusy {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 30, height: 26)
+                .accessibilityLabel("Working")
+        } else {
+            reworkButton("sparkles", label: String(localized: "Polish"), palette: p) { model.onPolishLast?() }
+            reworkButton("mic.badge.plus", label: String(localized: "Edit by voice"), palette: p) { model.onVoiceEdit?() }
+        }
+    }
+
+    private func reworkButton(
+        _ symbol: String,
+        label: String,
+        palette p: KeyboardChromePalette,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            model.onKeyFeedback?()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(p.textMuted)
+                .frame(width: 30, height: 26)
+        }
+        .buttonStyle(TopBarTriggerButtonStyle(palette: p))
+        .accessibilityLabel(label)
+    }
+
+    /// A language to translate into: a tap picks it and turns Translate on.
+    private func targetChip(_ target: String, palette p: KeyboardChromePalette) -> some View {
+        let active = model.isTranslating && model.translationLanguage == target
+        return Button {
+            model.onKeyFeedback?()
+            model.onTranslationTargetSelected?(target)
+        } label: {
+            Text(TranslationPasteChoice.badge(target: target))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(active ? p.textBase : p.textMuted)
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+                .background(active ? p.chipActiveFill : p.chipIdleFill, in: Capsule())
+        }
+        .buttonStyle(TopBarChipButtonStyle())
+        .accessibilityLabel(TranslationPasteChoice.toggleTitle(target: target))
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     /// What the Hex mark does, for VoiceOver: dictate as Dictate does, set up, or (before iOS 26
@@ -936,6 +993,24 @@ struct KeyboardSurfaceView: View {
         return HStack(spacing: hasTranslationChip ? 4 : -4) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
+                    if model.showsTranslationSwitch, model.onTranslateLast != nil {
+                        Button {
+                            model.onKeyFeedback?()
+                            model.onTranslateLast?()
+                            model.setActiveTray(.none, reduceMotion: reduceMotion)
+                        } label: {
+                            Text("Translate last")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(p.textBase)
+                                .padding(.horizontal, 10)
+                                .frame(height: 26)
+                                .background(p.chipIdleFill, in: Capsule())
+                        }
+                        .buttonStyle(TopBarChipButtonStyle())
+                        ForEach(model.translationTargetChoices, id: \.self) { target in
+                            targetChip(target, palette: p)
+                        }
+                    }
                     if model.showsLanguageSwitch {
                         languageChip(id: nil, label: String(localized: "Auto"), palette: p)
                         ForEach(model.languageChoices, id: \.self) { id in

@@ -190,6 +190,21 @@ nonisolated enum LanguageModelClient {
         try await complete(system: settings.polishPrompt, text: text, configuration: Configuration(settings: settings))
     }
 
+    static let editPrompt = """
+    You edit text by spoken instruction. The user's message has the text between <text> tags and \
+    the instruction between <instruction> tags. Apply the instruction to the text, change nothing \
+    else, and reply with the whole revised text only, without the tags.
+    """
+
+    /// `text` changed as `instruction` (what the person said) asks.
+    static func edit(_ text: String, instruction: String, settings: CloudSettings = CloudSettings()) async throws -> String {
+        try await complete(
+            system: editPrompt,
+            text: "<text>\n\(text)\n</text>\n<instruction>\n\(instruction)\n</instruction>",
+            configuration: Configuration(settings: settings)
+        )
+    }
+
     /// `target` is a BCP 47 code (`en`, `zh-TW`); the prompt names it in English.
     static func translate(_ text: String, to target: String, settings: CloudSettings = CloudSettings()) async throws -> String {
         let name = Locale(identifier: "en").localizedString(forIdentifier: target) ?? target

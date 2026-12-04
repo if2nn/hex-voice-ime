@@ -241,6 +241,9 @@ final class KeyboardLocalDictation {
     static let armedTimeout: TimeInterval = 3
     /// Learn how I type's dictation fixes, read when a dictation starts; empty while off.
     var corrections: () -> [DictationCorrection] = { [] }
+    /// The next dictation is a spoken instruction for the language model (the bar's Edit), not
+    /// text: it goes in as heard, with no cleanup, translation or journal entry.
+    var takesInstruction = false
     /// The field the keyboard is in, read when a dictation starts.
     var currentDocument: () -> UUID? = { nil }
 
@@ -1081,6 +1084,7 @@ final class KeyboardLocalDictation {
         }
         let preferences = job.preferences
         let hints = preferences.recognitionHints
+        let instruction = takesInstruction
         Self.transcribingJobs.insert(job.id)
         let task = Task { [weak self] in
             defer { Self.transcribingJobs.remove(job.id) }
@@ -1098,15 +1102,20 @@ final class KeyboardLocalDictation {
                     translationEngine: KeyboardCloud.translationEngine(for: cloudHeard)
                 )
                 var polished = false
-                let steps = await pipeline.run(
-                    heard,
-                    translationSource: KeyboardCloud.translationSource(for: cloudHeard),
-                    refine: KeyboardCloud.refine { polished = $0 }
-                )
+                let steps = instruction
+                    ? DictationPipeline.Stages(
+                        heard: heard, fixed: heard, spelled: heard, tagged: heard, cleaned: heard,
+                        translated: nil, translationFailure: nil, formatted: heard
+                    )
+                    : await pipeline.run(
+                        heard,
+                        translationSource: KeyboardCloud.translationSource(for: cloudHeard),
+                        refine: KeyboardCloud.refine { polished = $0 }
+                    )
                 let translated = steps.translated
                 let text = steps.formatted
                 let resultID = UUID().uuidString
-                if !Task.isCancelled {
+                if !Task.isCancelled, !instruction {
                     KeyboardCloud.journal(
                         id: resultID, text: text, heard: cloudHeard, polished: polished,
                         translated: translated != nil, recording: url

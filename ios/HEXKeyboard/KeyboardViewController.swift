@@ -746,6 +746,24 @@ final class KeyboardViewController: UIInputViewController {
             self?.languageSignature = nil
             self?.syncLanguageState()
         }
+        viewModel.onPolishLast = { [weak self] in
+            guard let self else { return }
+            self.rework("polished", target: self.reworkTarget()) { try await LanguageModelClient.polish($0) }
+        }
+        viewModel.onTranslateLast = { [weak self] in
+            guard let self else { return }
+            let target = DictationTranslationSettings().targetLanguage
+            self.rework("translated:\(target)", target: self.reworkTarget()) {
+                try await LanguageModelClient.translate($0, to: target)
+            }
+        }
+        viewModel.onVoiceEdit = { [weak self] in
+            guard let self, !self.viewModel.cloudBusy, let target = self.reworkTarget(),
+                  let dictate = self.viewModel.onLocalDictateTap else { return }
+            self.editTarget = target
+            self.editArmed = true
+            dictate()
+        }
         viewModel.onTranslationTargetSelected = { [weak self] target in
             let settings = DictationTranslationSettings()
             settings.targetLanguage = target
@@ -1098,6 +1116,12 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.offeredDictation = nil
     }
 
+    /// The dictation the field last took, for Polish, Translate and Edit.
+    private var lastInsertion: (id: String, text: String)?
+    /// What Edit's instruction will change, while its dictation runs.
+    private var editTarget: (text: String, id: String?)?
+    private var editArmed = false
+
     private func insertDictation(
         _ transcript: String,
         resultID: String,
@@ -1106,6 +1130,14 @@ final class KeyboardViewController: UIInputViewController {
         translationFailure: TranslationFailure? = nil,
         source: String
     ) {
+        // Edit's dictation is what to change, not text: the language model applies it.
+        if let target = editTarget {
+            editTarget = nil
+            localDictation.takesInstruction = false
+            liveTyping.handOver()
+            rework("edited", target: target) { try await LanguageModelClient.edit($0, instruction: transcript) }
+            return
+        }
         // A two-thumb Dictate's words replace the range it picked, if the field still shows
         // it; either way, the context below is read after that, so spacing sees the result.
         fullKeyboard?.engine.commitHangulComposition()
@@ -1131,6 +1163,7 @@ final class KeyboardViewController: UIInputViewController {
             logDictationEdits.finish(context)
         }
         textDocumentProxy.insertText(insertion)
+        lastInsertion = (resultID, insertion)
         fullKeyboard?.didInsertDictation(insertion, before: context.before ?? "", after: context.after ?? "")
         typingLog?.dictation(
             source: source,
@@ -1146,6 +1179,64 @@ final class KeyboardViewController: UIInputViewController {
             bridge.recordSuccessfulDictation()
         }
         showTranslationNote(translationFailure)
+    }
+
+    // MARK: - Polish, Translate and Edit
+
+    /// What the language model works on: the dictation just inserted while the field still
+    /// ends with it, else everything the field gives before the cursor.
+    private func reworkTarget() -> (text: String, id: String?)? {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        if let last = lastInsertion, !last.text.isEmpty, before.hasSuffix(last.text) {
+            return (last.text, last.id)
+        }
+        return before.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : (before, nil)
+    }
+
+    /// Replaces `target` in the field with what `work` makes of it, if the field still ends with
+    /// it when the answer comes, and writes the change to the journal. A failure leaves the
+    /// field as it is.
+    private func rework(
+        _ step: String,
+        target: (text: String, id: String?)?,
+        _ work: @escaping @Sendable (String) async throws -> String
+    ) {
+        guard !viewModel.cloudBusy, let target else { return }
+        viewModel.cloudBusy = true
+        Task { [weak self] in
+            var result: String?
+            do {
+                result = try await work(target.text.trimmingCharacters(in: .whitespacesAndNewlines))
+            } catch {
+                KeyboardProbeLog.shared.write("cloud: \(step) failed (\(error.localizedDescription))")
+                CloudStatus.note("\(step): \(error.localizedDescription)")
+            }
+            guard let self else { return }
+            self.viewModel.cloudBusy = false
+            guard let result, (self.textDocumentProxy.documentContextBeforeInput ?? "").hasSuffix(target.text) else { return }
+            // The spaces the dictation went in with stay around the new words.
+            let lead = String(target.text.prefix { $0.isWhitespace })
+            let trail = String(target.text.reversed().prefix { $0.isWhitespace }.reversed())
+            let text = lead + result + trail
+            for _ in 0..<target.text.count { self.textDocumentProxy.deleteBackward() }
+            self.textDocumentProxy.insertText(text)
+            let journal = VoiceJournal()
+            let now = Date()
+            if let id = target.id {
+                self.lastInsertion = (id, text)
+                journal.update(id: id, on: journal.day(of: now)) { entry in
+                    if entry.raw == nil { entry.raw = entry.text }
+                    entry.text = result
+                    entry.steps = (entry.steps ?? []) + [step]
+                }
+            } else {
+                let id = UUID().uuidString
+                self.lastInsertion = (id, text)
+                journal.append(JournalEntry(
+                    id: id, at: now, text: result, raw: target.text, provider: "field", steps: [step], audio: nil
+                ))
+            }
+        }
     }
 
     /// Translate what I say pasted a dictation as spoken: both keyboards say so with the fix
@@ -1268,6 +1359,10 @@ final class KeyboardViewController: UIInputViewController {
         localDictationAvailable = available
         viewModel.onLocalDictateTap = available ? { [weak self] in
             guard let self else { return }
+            // Only the dictation Edit itself starts is an instruction.
+            if !self.editArmed { self.editTarget = nil }
+            self.editArmed = false
+            self.localDictation.takesInstruction = self.editTarget != nil
             self.localDictation.start(
                 in: self.view,
                 microphone: self.bridge.microphone,
@@ -1325,7 +1420,9 @@ final class KeyboardViewController: UIInputViewController {
         let target = translation.isEnabled ? translation.targetLanguage : nil
         // Apple's translation (iOS 26+) backs the keyboards' Translate to <language> switch.
         let translationLanguage: String? = if #available(iOS 26.0, *) { translation.targetLanguage } else { nil }
-        let translationLanguages = Self.translationLanguages
+        // The language model and Soniox translate into any language: Apple's list doesn't apply.
+        let cloud = CloudSettings()
+        let translationLanguages = cloud.hasLanguageModel || cloud.translatesWithSoniox ? nil : Self.translationLanguages
         let hinglish = HinglishSettings().isEnabled
         let greeklish = GreeklishSettings().isEnabled
         let signature = [
