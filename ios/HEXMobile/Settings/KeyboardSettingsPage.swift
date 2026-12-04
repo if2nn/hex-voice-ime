@@ -188,10 +188,6 @@ struct KeyboardSettingsPage: View {
                 }
 
                 if fullKeyboard {
-                    KeyboardLanguagesRow()
-
-                    SettingsDivider()
-
                     let hexOnLeft = { _ = revision; return settings.hexKeyOnLeft }()
                     SettingsAdaptiveRow(title: String(localized: "Hex key")) {
                         SettingsSegments(

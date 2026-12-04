@@ -178,6 +178,38 @@ final class CloudTests: XCTestCase {
         XCTAssertFalse(engine.continuations(of: "今天").isEmpty)
     }
 
+    // MARK: Jev
+
+    func testJevOrdersCandidatesAndJudgesTerms() throws {
+        let body = JevClient.rerankBody(model: "jev-latest", context: "我今天想去", pinyin: "xi'an", candidates: ["先", "西安"])
+        let question = try XCTUnwrap((body["questions"] as? [String: Any])?["next"] as? [String: Any])
+        XCTAssertEqual(question["type"] as? String, "choice")
+        XCTAssertEqual(question["criteria"] as? [String: String], ["c0": "先", "c1": "西安"])
+        let answer = Data(#"{"answers":{"next":{"type":"choice","choice":"c1","probabilities":{"c0":0.2,"c1":0.8}}}}"#.utf8)
+        XCTAssertEqual(JevClient.reranked(["先", "西安"], response: answer), ["西安", "先"])
+        XCTAssertNil(JevClient.reranked(["先", "西安"], response: Data("{}".utf8)))
+        XCTAssertEqual(JevClient.url(base: "https://api.typesafe.ai/")?.absoluteString, "https://api.typesafe.ai/v1/systemone")
+
+        let terms = JevClient.termsBody(model: "jev-latest", terms: [("Soniox", "我用 Soniox")])
+        XCTAssertEqual(((terms["questions"] as? [String: Any])?["t0"] as? [String: Any])?["type"] as? String, "noul")
+        let judged = Data(#"{"answers":{"t0":{"type":"noul","noul":0.93}}}"#.utf8)
+        XCTAssertEqual(JevClient.termProbabilities(count: 2, response: judged), [0.93, nil])
+    }
+
+    func testTheJournalsRepeatedWordsAreWhatJevIsAskedAbout() throws {
+        let engine = try XCTUnwrap(PinyinEngine.bundled)
+        let texts = [
+            "今天和范德彪开会。我用 Soniox 做识别",
+            "范德彪说 Soniox 不错！今天天气好",
+            "明天再找范德彪。今天先这样",
+        ]
+        let found = VocabularyMiner.candidates(in: texts, known: engine.knows, existing: [])
+        XCTAssertEqual(found.map(\.term), ["范德彪", "Soniox"])
+        XCTAssertEqual(found.first?.count, 3)
+        XCTAssertTrue(VocabularyMiner.candidates(in: texts, known: engine.knows, existing: ["soniox", "范德彪"]).isEmpty)
+        XCTAssertEqual(engine.reading(of: "范德彪"), ["fan", "de", "biao"])
+    }
+
     // MARK: Models
 
     func testAServicesModelsAreSortedByWhatTheyTake() throws {

@@ -21,6 +21,7 @@ final class KeyboardViewController: UIInputViewController {
     private var barEmojiLibrary: EmojiLibrary?
     private var nineKey: UIHostingController<NineKeyView>?
     private var nineKeyModel: NineKeyModel?
+    private var chineseKey: UIButton?
     private var heightConstraint: NSLayoutConstraint?
     /// The dictation bar's top edge, `barTopInset` below the keyboard's.
     private var barTopConstraint: NSLayoutConstraint?
@@ -607,6 +608,8 @@ final class KeyboardViewController: UIInputViewController {
     private func tearDownSurface() {
         closeBarEmojiPanel()
         closeNineKey(remember: false)
+        chineseKey?.removeFromSuperview()
+        chineseKey = nil
         barEmojiLibrary = nil
         children.forEach { child in
             child.willMove(toParent: nil)
@@ -870,6 +873,8 @@ final class KeyboardViewController: UIInputViewController {
         guard surface == nil || viewModel.stagePhase == .idle || viewModel.stagePhase == .failed else { return }
         closeBarEmojiPanel()
         closeNineKey(remember: false)
+        chineseKey?.removeFromSuperview()
+        chineseKey = nil
 
         // Hex's own views only (UIKit may keep views of its own here): the surface, and any
         // keyboard or bar an earlier mount left behind.
@@ -936,6 +941,7 @@ final class KeyboardViewController: UIInputViewController {
         surface = mounted
         attachTypingLog()
         restoreNineKey()
+        if wantsFull, hasFullAccess { addChineseKey() }
         schedulePoll(force: false)
     }
 
@@ -1450,6 +1456,14 @@ final class KeyboardViewController: UIInputViewController {
             self.textDocumentProxy.insertText(text)
             self.observeDictationEdits(fromKeys: true)
         }
+        let settings = CloudSettings()
+        if settings.jevReranks, let jev = settings.jev {
+            model.rerank = { [weak self] candidates, _ in
+                guard let self, let composing = self.nineKeyModel?.composition else { return nil }
+                let context = String((self.textDocumentProxy.documentContextBeforeInput ?? "").suffix(40))
+                return await JevClient.rerank(candidates, text: { $0.text }, context: context, pinyin: composing, configuration: jev)
+            }
+        }
         model.deleteBackward = { [weak self] in
             self?.textDocumentProxy.deleteBackward()
             self?.observeDictationEdits(fromKeys: true)
@@ -1519,6 +1533,35 @@ final class KeyboardViewController: UIInputViewController {
         }
         surface?.isHidden = false
         applyBarInset()
+    }
+
+    /// On the English keyboard, the way back to the Chinese one: a small 中 at the strip's
+    /// leading edge.
+    private func addChineseKey() {
+        var configuration = UIButton.Configuration.plain()
+        configuration.attributedTitle = AttributedString("中", attributes: .init([.font: UIFont.systemFont(ofSize: 14, weight: .medium)]))
+        configuration.contentInsets = .zero
+        configuration.baseForegroundColor = .secondaryLabel
+        configuration.background.backgroundColor = UIColor.secondaryLabel.withAlphaComponent(0.14)
+        configuration.background.cornerRadius = 7
+        let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
+            guard let self else { return }
+            self.viewModel.onKeyFeedback?()
+            FullKeyboardSettings().isEnabled = false
+            UserDefaults(suiteName: KeyboardBridge.appGroup)?.set(true, forKey: Self.nineKeyOpenKey)
+            self.mountSurface()
+        })
+        button.accessibilityLabel = "中文九宫格"
+        button.translatesAutoresizingMaskIntoConstraints = false
+        (view as? KeyboardInputView)?.noteHexSubview(button)
+        view.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6),
+            button.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
+            button.widthAnchor.constraint(equalToConstant: 30),
+            button.heightAnchor.constraint(equalToConstant: 28),
+        ])
+        chineseKey = button
     }
 
     /// Brings the nine-key keyboard back where it was the keyboard last time.

@@ -105,6 +105,8 @@ struct ContentView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             DualCaptionsJournal.importSessions()
+            // This build's full keyboard is English; Chinese is the nine-key keyboard.
+            if LanguageSettings().keyboardLanguages != [.english] { LanguageSettings().keyboardLanguages = [.english] }
             await VoiceJournal().pushPending()
         }
         .onChange(of: scenePhase) { _, phase in
@@ -416,6 +418,8 @@ struct ContentView: View {
             JournalSettingsPage()
         case .clipboard:
             ClipboardSettingsPage()
+        case .pinyin:
+            PinyinSettingsPage()
         case .dictation:
             DictationSettingsPage(dictation: dictation, opensAtSpeechModel: dictationOpensAtSpeechModel)
         case .keyboard:

@@ -61,6 +61,10 @@ nonisolated struct CloudSettings: @unchecked Sendable {
         static let webhookURL = "cloud.webhook.url"
         static let barPunctuation = "bar.punctuation"
         static let precisePinyin = "pinyin.precise"
+        static let jevKey = "jev.key"
+        static let jevURL = "jev.url"
+        static let jevModel = "jev.model"
+        static let jevReranks = "jev.reranks"
         static let webhookHeader = "cloud.webhook.authorization"
         static let webhookAuto = "cloud.webhook.auto"
         static let keepsAudio = "cloud.journal.keepsAudio"
@@ -218,6 +222,35 @@ nonisolated struct CloudSettings: @unchecked Sendable {
     var fuzzyPinyin: Bool {
         get { !(defaults?.bool(forKey: Key.precisePinyin) ?? false) }
         nonmutating set { defaults?.set(!newValue, forKey: Key.precisePinyin) }
+    }
+
+    // MARK: Jev
+
+    var jevKey: String {
+        get { string(Key.jevKey) }
+        nonmutating set { set(newValue, Key.jevKey) }
+    }
+
+    var jevURL: String {
+        get { string(Key.jevURL, default: JevClient.defaultBase) }
+        nonmutating set { set(newValue == JevClient.defaultBase ? "" : newValue, Key.jevURL) }
+    }
+
+    var jevModel: String {
+        get { string(Key.jevModel, default: JevClient.defaultModel) }
+        nonmutating set { set(newValue == JevClient.defaultModel ? "" : newValue, Key.jevModel) }
+    }
+
+    /// Nil until a key is entered.
+    var jev: JevClient.Configuration? {
+        jevKey.isEmpty ? nil : JevClient.Configuration(base: jevURL, key: jevKey, model: jevModel)
+    }
+
+    /// The nine-key keyboard sends what is typed, its candidates and the text before the
+    /// cursor to Jev to order the candidates. Off until switched on, and only with a key.
+    var jevReranks: Bool {
+        get { defaults?.bool(forKey: Key.jevReranks) ?? false }
+        nonmutating set { defaults?.set(newValue, forKey: Key.jevReranks) }
     }
 
     var barPunctuationKeys: [String] {

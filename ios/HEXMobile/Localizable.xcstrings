@@ -7606,6 +7606,166 @@
           }
         }
       }
+    },
+    "Chinese keyboard" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中文键盘"
+          }
+        }
+      }
+    },
+    "Fuzzy pinyin" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模糊拼音"
+          }
+        }
+      }
+    },
+    "z/zh, c/ch, s/sh, an/ang, en/eng and in/ing count as the same" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "z/zh、c/ch、s/sh、an/ang、en/eng、in/ing 不区分"
+          }
+        }
+      }
+    },
+    "Jev (TypeSafe)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jev（TypeSafe）"
+          }
+        }
+      }
+    },
+    "Try it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "测试"
+          }
+        }
+      }
+    },
+    "Enter a key first" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先填写 key"
+          }
+        }
+      }
+    },
+    "Jev answered" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jev 有回应，可以用"
+          }
+        }
+      }
+    },
+    "Order candidates with Jev" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 Jev 重排候选"
+          }
+        }
+      }
+    },
+    "Find names and terms in the journal" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从每日记录里找人名和术语"
+          }
+        }
+      }
+    },
+    "Nothing new found" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有发现新词"
+          }
+        }
+      }
+    },
+    "Added: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已加入：%@"
+          }
+        }
+      }
+    },
+    "Chinese nine-key keyboard" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中文九宫格"
+          }
+        }
+      }
+    },
+    "The 拼 key on the dictation bar opens the Chinese nine-key keyboard; its microphone key brings the bar back and 英 the English keyboard." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "听写栏上的「拼」打开中文九宫格；九宫格里的麦克风键回到听写栏，「英」切到英文全键盘。"
+          }
+        }
+      }
+    },
+    "Sends the pinyin you type, its candidates and the 40 characters before the cursor to TypeSafe. Candidates show at once in the keyboard’s own order and reorder when Jev answers." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会把你打的拼音、候选词和光标前 40 个字发给 TypeSafe。候选先按本地顺序立刻显示，Jev 返回后再重排。"
+          }
+        }
+      }
+    },
+    "Words the last 30 days of the journal keep saying are sent to Jev with the sentence they were in; the ones it takes for names or terms join the vocabulary, for dictation and for the nine-key keyboard. %lld terms in the vocabulary, %lld phrases the keyboard learned." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把最近 30 天每日记录里反复出现的词连同所在句子发给 Jev，被判断为人名或术语的加入词库，听写和九宫格都会用到。词库现有 %lld 个词，键盘已学会 %lld 个词组。"
+          }
+        }
+      }
+    },
+    "Recognition uses the service chosen in Speech service. The on-device model below is only the fallback when that service can’t be reached." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "识别使用「语音识别服务」里选的服务。下面的本机模型只在该服务连不上时兜底。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

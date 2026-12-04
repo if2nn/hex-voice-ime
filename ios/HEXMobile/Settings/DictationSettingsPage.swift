@@ -236,6 +236,14 @@ struct DictationSettingsPage: View {
                 HexWordsRows(isOn: customVocabularyOn)
             }
 
+            // The on-device model matters only while the speech service is this iPhone; with a
+            // cloud service chosen, Speech service is the one place that sets recognition.
+            if CloudSettings().speechProvider != .onDevice {
+                Text("Recognition uses the service chosen in Speech service. The on-device model below is only the fallback when that service can’t be reached.")
+                    .font(.footnote)
+                    .foregroundStyle(HexTheme.textMuted)
+                    .padding(.horizontal, 4)
+            }
             SettingsCard {
                 SettingsToggleRow(
                     title: String(localized: "Speech model in keyboard"),

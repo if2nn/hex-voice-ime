@@ -345,6 +345,48 @@ nonisolated final class PinyinEngine: @unchecked Sendable {
         return ending(range, depth: syllables.count, fuzzy: false).contains { self.text($0) == text }
     }
 
+    /// Whether any reading of `text` is a word of the dictionary.
+    func knows(_ text: String) -> Bool {
+        cache.lock.withLock {
+            if cache.words == nil { cache.words = Set((0..<count).map { self.text($0) }) }
+            return cache.words?.contains(text) ?? false
+        }
+    }
+
+    /// Built on first use, by the app only: the keyboard never asks for them.
+    private final class Cache: @unchecked Sendable {
+        let lock = NSLock()
+        var words: Set<String>?
+        var readings: [Character: String]?
+    }
+
+    private let cache = Cache()
+
+    /// `text` read a character at a time, each as it is most often read; nil when a
+    /// character isn't in the dictionary.
+    func reading(of text: String) -> [String]? {
+        var result: [String] = []
+        for character in text {
+            guard let syllable = commonReadings()[character] else { return nil }
+            result.append(syllable)
+        }
+        return result
+    }
+
+    private func commonReadings() -> [Character: String] {
+        cache.lock.lock()
+        defer { cache.lock.unlock() }
+        if let readings = cache.readings { return readings }
+        var best: [Character: (Float, UInt16)] = [:]
+        for item in 0..<count where length(item) == 1 {
+            guard let character = text(item).first else { continue }
+            if best[character].map({ weights[item] > $0.0 }) ?? true { best[character] = (weights[item], units[Int(starts[item])]) }
+        }
+        let readings = best.mapValues { syllables[Int($0.1)] }
+        cache.readings = readings
+        return readings
+    }
+
     /// What often follows `text`: the rest of the dictionary's words that begin with its
     /// last characters, most used first.
     func continuations(of text: String, limit: Int = 12) -> [String] {

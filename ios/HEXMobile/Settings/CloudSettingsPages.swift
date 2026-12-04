@@ -688,3 +688,124 @@ extension ReasoningEffort {
         }
     }
 }
+
+// MARK: - Chinese keyboard
+
+/// The nine-key keyboard's page: fuzzy pinyin, and Jev (TypeSafe) to order its candidates
+/// and to find the journal's names and terms for the vocabulary.
+struct PinyinSettingsPage: View {
+    @State private var fuzzy = CloudSettings().fuzzyPinyin
+    @State private var key = CloudSettings().jevKey
+    @State private var address = CloudSettings().jevURL
+    @State private var model = CloudSettings().jevModel
+    @State private var reranks = CloudSettings().jevReranks
+    @State private var learnedCount = PinyinLearnedStore().load().phrases.count
+    @State private var terms = CustomVocabularySettings().terms
+
+    /// Jev's probability from which a word joins the vocabulary.
+    static let termThreshold = 0.7
+
+    var body: some View {
+        SettingsPageScaffold(title: "Chinese keyboard") {
+            CloudNote(text: String(localized: "The 拼 key on the dictation bar opens the Chinese nine-key keyboard; its microphone key brings the bar back and 英 the English keyboard."))
+            SettingsCard {
+                SettingsToggleRow(
+                    title: String(localized: "Fuzzy pinyin"),
+                    detail: String(localized: "z/zh, c/ch, s/sh, an/ang, en/eng and in/ing count as the same"),
+                    isOn: $fuzzy
+                )
+            }
+
+            SettingsSectionHeader(title: "Jev (TypeSafe)")
+            SettingsCard {
+                CloudFieldRow(title: String(localized: "API key"), secret: true, text: $key)
+                SettingsDivider()
+                CloudFieldRow(title: String(localized: "Address"), prompt: JevClient.defaultBase, text: $address)
+                SettingsDivider()
+                CloudFieldRow(title: String(localized: "Model"), prompt: JevClient.defaultModel, text: $model)
+                SettingsDivider()
+                CloudCheckRow(title: String(localized: "Try it")) {
+                    guard let jev = CloudSettings().jev else { throw CloudError(String(localized: "Enter a key first")) }
+                    try await JevClient.check(jev)
+                    return String(localized: "Jev answered")
+                }
+            }
+            SettingsCard {
+                SettingsToggleRow(
+                    title: String(localized: "Order candidates with Jev"),
+                    detail: String(localized: "Sends the pinyin you type, its candidates and the 40 characters before the cursor to TypeSafe. Candidates show at once in the keyboard’s own order and reorder when Jev answers."),
+                    isOn: $reranks
+                )
+                .disabled(key.isEmpty)
+            }
+
+            SettingsSectionHeader(title: "Vocabulary")
+            SettingsCard {
+                CloudCheckRow(title: String(localized: "Find names and terms in the journal")) {
+                    let added = try await Self.learnFromJournal()
+                    terms = CustomVocabularySettings().terms
+                    learnedCount = PinyinLearnedStore().load().phrases.count
+                    return added.isEmpty ? String(localized: "Nothing new found") : String(localized: "Added: \(added.joined(separator: "、"))")
+                }
+            }
+            CloudNote(text: String(localized: "Words the last 30 days of the journal keep saying are sent to Jev with the sentence they were in; the ones it takes for names or terms join the vocabulary, for dictation and for the nine-key keyboard. \(terms.count) terms in the vocabulary, \(learnedCount) phrases the keyboard learned."))
+            if !terms.isEmpty {
+                SettingsCard {
+                    ForEach(Array(terms.enumerated()), id: \.offset) { index, term in
+                        if index > 0 { SettingsDivider() }
+                        HStack {
+                            Text(term).foregroundStyle(HexTheme.textBase)
+                            Spacer()
+                            Button {
+                                var all = CustomVocabularySettings().terms
+                                all.removeAll { $0 == term }
+                                CustomVocabularySettings().terms = all
+                                terms = all
+                            } label: {
+                                Image(systemName: "xmark").foregroundStyle(HexTheme.textMuted)
+                            }
+                            .accessibilityLabel(String(localized: "Remove"))
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 11)
+                    }
+                }
+            }
+        }
+        .onChange(of: fuzzy) { CloudSettings().fuzzyPinyin = fuzzy }
+        .onChange(of: key) {
+            CloudSettings().jevKey = key
+            if key.isEmpty { reranks = false }
+        }
+        .onChange(of: address) { CloudSettings().jevURL = address }
+        .onChange(of: model) { CloudSettings().jevModel = model }
+        .onChange(of: reranks) { CloudSettings().jevReranks = reranks }
+    }
+
+    /// Asks Jev about the journal's repeated words and keeps the ones it takes for names
+    /// or terms; returns what was added.
+    static func learnFromJournal(
+        journal: VoiceJournal = VoiceJournal(),
+        vocabulary: CustomVocabularySettings = CustomVocabularySettings(),
+        store: PinyinLearnedStore = PinyinLearnedStore(),
+        engine: PinyinEngine? = .bundled,
+        session: URLSession = .shared
+    ) async throws -> [String] {
+        guard let jev = CloudSettings().jev else { throw CloudError(String(localized: "Enter a key first")) }
+        let texts = journal.days().suffix(30).flatMap { journal.entries(on: $0).map(\.text) }
+        let found = VocabularyMiner.candidates(in: texts, known: { engine?.knows($0) ?? false }, existing: vocabulary.terms)
+        guard !found.isEmpty else { return [] }
+        let answers = try await JevClient.judge(found.map { ($0.term, $0.sentence) }, configuration: jev, session: session)
+        let added = zip(found, answers).filter { ($0.1 ?? 0) >= termThreshold }.map(\.0.term)
+        guard !added.isEmpty else { return [] }
+        vocabulary.terms = vocabulary.terms + added
+        vocabulary.isEnabled = true
+        var learned = store.load()
+        for term in added {
+            guard let reading = engine?.reading(of: term), !(engine?.has(term, syllables: reading) ?? true) else { continue }
+            learned.record(term, syllables: reading, inDictionary: false)
+        }
+        store.save(learned)
+        return added
+    }
+}
