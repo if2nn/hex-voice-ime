@@ -245,6 +245,18 @@ struct SpeechServiceSettingsPage: View {
                         .textSelection(.enabled)
                 }
             }
+            // The keyboard's own log (recording, connections, errors; never what was said).
+            if let log = CloudChecks.keyboardLog {
+                SettingsSectionHeader(title: "Keyboard log")
+                SettingsCard {
+                    ShareLink(item: log) {
+                        Label(String(localized: "Share the keyboard's log"), systemImage: "square.and.arrow.up")
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
+                }
+            }
         }
         .onChange(of: sonioxKey) { _, value in settings.sonioxKey = value }
         .onChange(of: sonioxModel) { _, value in settings.sonioxModel = value }
@@ -577,6 +589,13 @@ enum CloudChecks {
         journal.removeUnheard(recording)
         await MainActor.run { UIPasteboard.general.string = transcript.text }
         return String(localized: "Copied") + ": " + transcript.text
+    }
+
+    static var keyboardLog: URL? {
+        let url = FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: KeyboardBridge.appGroup)?
+            .appendingPathComponent("keyboard-capture-probe.log")
+        return url.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
     }
 
     /// `polished, translated:en` as words.

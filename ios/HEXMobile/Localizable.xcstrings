@@ -7316,6 +7316,26 @@
           }
         }
       }
+    },
+    "Keyboard log" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "键盘日志"
+          }
+        }
+      }
+    },
+    "Share the keyboard's log" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享键盘日志"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
