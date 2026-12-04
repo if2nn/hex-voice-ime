@@ -1,0 +1,77 @@
+# Hex's Chinese nine-key keyboard: Wanxiang's dictionary read through the phone keys 2–9.
+# From wanxiang-mini's t9.schema.yaml (amzxyz, morse.hsiao; CC BY 4.0), without the Lua,
+# OpenCC and symbol-table parts the keyboard does itself.
+schema:
+  schema_id: hex_t9
+  name: 中文九键
+  version: "1"
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 中文, 英文 ]
+
+engine:
+  processors:
+    - key_binder
+    - speller
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - abc_segmentor
+    - fallback_segmentor
+  translators:
+    - script_translator
+  filters:
+    - uniquifier
+
+grammar:
+  language: hex-zh-hans
+  collocation_max_length: 4
+  collocation_min_length: 2
+  collocation_penalty: -14
+  non_collocation_penalty: -6
+  weak_collocation_penalty: -100
+  rear_penalty: -18
+
+translator:
+  dictionary: wanxiang
+  prism: hex_t9
+  enable_completion: true
+  enable_user_dict: true
+  core_word_length: 4
+  max_word_length: 7
+  contextual_suggestions: false
+  max_homophones: 8
+  initial_quality: 3
+  spelling_hints: 100
+  always_show_comments: true
+  comment_format:
+    - xform/m̀/m/
+    - xlit/āáǎàōóǒòēéěèīíǐìūúǔùǖǘǚǜüńňǹḿ/aaaaooooeeeeiiiiuuuuvvvvvnnnm/
+
+key_binder:
+  bindings:
+    - { when: has_menu, accept: 1, send: apostrophe }
+
+editor:
+  bindings:
+    space: confirm
+    Return: commit_raw_input
+    BackSpace: revert
+    Escape: cancel
+
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba98765432
+  initials: zyxwvutsrqponmlkjihgfedcba98765432
+  delimiter: " '"
+  algebra:
+    __include: hex_algebra:/plain
+    __append:
+      # The phone keys, beside the letters so a reading picked by hand stays as letters.
+      - derive/^(.*)$/\U$1/
+      - xlit/ABCDEFGHIJKLMNOPQRSTUVWXYZ/22233344455566677778889999/
+
+menu:
+  page_size: 9

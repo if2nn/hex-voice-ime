@@ -1,0 +1,19 @@
+# English words by their letters, for the Chinese full keyboard's candidates.
+schema:
+  schema_id: hex_en
+  name: 英文
+  version: "1"
+engine:
+  processors: [ speller, selector, express_editor ]
+  segmentors: [ abc_segmentor, fallback_segmentor ]
+  translators: [ table_translator ]
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA
+  delimiter: " '"
+  algebra:
+    - derive/[.+-]//
+    - derive/^.+$/\L$0/
+translator:
+  dictionary: wanxiang_english
+  prism: hex_en
+  enable_user_dict: false

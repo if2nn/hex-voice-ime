@@ -1,0 +1,38 @@
+# Spelling rules shared by Hex's Chinese keyboards, from wanxiang-mini (CC BY 4.0).
+plain:
+  - xform/m̀/me/
+  - xform/ḿ/me/
+  - xlit/āáǎàōóǒòēéěèīíǐìūúǔùǖǘǚǜüńňǹ/aaaaooooeeeeiiiiuuuuvvvvvnnn/
+  - derive/^ng$/eng/
+  - xform/^n$/en/
+  - derive/^([nl])ve$/$1ue/
+  - derive/^([jqxy])u/$1v/
+  - derive/un$/uen/
+  - derive/ui$/uei/
+  - derive/iu$/iou/
+  - derive/([aeiou])ng$/$1gn/
+  - derive/([dtngkhrzcs])o(u|ng)$/$1o/
+  - derive/ong$/on/
+  - derive/ao$/oa/
+  - derive/([iu])a(o|ng?)$/a$1$2/
+# The plain rules with sound-alike spellings: z/zh, c/ch, s/sh, an/ang, en/eng, in/ing.
+with_fuzzy:
+  - xform/m̀/me/
+  - xform/ḿ/me/
+  - xlit/āáǎàōóǒòēéěèīíǐìūúǔùǖǘǚǜüńňǹ/aaaaooooeeeeiiiiuuuuvvvvvnnn/
+  - derive/^ng$/eng/
+  - xform/^n$/en/
+  - derive/^([nl])ve$/$1ue/
+  - derive/^([jqxy])u/$1v/
+  - derive/un$/uen/
+  - derive/ui$/uei/
+  - derive/iu$/iou/
+  - derive/([aeiou])ng$/$1gn/
+  - derive/([dtngkhrzcs])o(u|ng)$/$1o/
+  - derive/ong$/on/
+  - derive/ao$/oa/
+  - derive/([iu])a(o|ng?)$/a$1$2/
+  - derive/^([zcs])h/$1/
+  - derive/^([zcs])([^h])/$1h$2/
+  - derive/([aei])n$/$1ng/
+  - derive/([aei])ng$/$1n/

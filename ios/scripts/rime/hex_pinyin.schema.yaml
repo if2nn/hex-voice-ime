@@ -1,0 +1,84 @@
+# Hex's Chinese full keyboard: Wanxiang's dictionary by its letters, English words among
+# the candidates. From wanxiang-mini's wanxiang.schema.yaml (amzxyz; CC BY 4.0).
+schema:
+  schema_id: hex_pinyin
+  name: 中文全拼
+  version: "1"
+  dependencies:
+    - hex_en
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 中文, 英文 ]
+
+engine:
+  processors:
+    - speller
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - abc_segmentor
+    - fallback_segmentor
+  translators:
+    - script_translator
+    - table_translator@english
+  filters:
+    - uniquifier
+
+grammar:
+  language: hex-zh-hans
+  collocation_max_length: 4
+  collocation_min_length: 2
+  collocation_penalty: -14
+  non_collocation_penalty: -6
+  weak_collocation_penalty: -100
+  rear_penalty: -18
+
+translator:
+  dictionary: wanxiang
+  prism: hex_pinyin
+  enable_completion: true
+  enable_user_dict: true
+  core_word_length: 4
+  max_word_length: 7
+  contextual_suggestions: false
+  max_homophones: 8
+  initial_quality: 3
+  comment_format:
+    - xform/.*//
+  preedit_format:
+    - xform/([jqxy])v/$1u/
+    - xform/([nl])v/$1ü/
+
+english:
+  dictionary: wanxiang_english
+  prism: hex_en
+  enable_completion: true
+  enable_sentence: false
+  enable_user_dict: false
+  initial_quality: 2.1
+  comment_format:
+    - xform/.*//
+
+editor:
+  bindings:
+    space: confirm
+    Return: commit_raw_input
+    BackSpace: revert
+    Escape: cancel
+
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA
+  initials: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA
+  delimiter: " '"
+  algebra:
+    __include: hex_algebra:/plain
+    __append:
+      # Initials alone: bzd for 不知道.
+      - abbrev/^([a-z]).+$/$1/
+      - abbrev/^([zcs]h).+$/$1/
+
+menu:
+  page_size: 9

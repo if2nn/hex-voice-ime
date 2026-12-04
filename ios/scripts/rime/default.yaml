@@ -1,0 +1,8 @@
+config_version: 'hex-1'
+schema_list:
+  - schema: hex_t9
+  - schema: hex_t9_fuzzy
+  - schema: hex_pinyin
+  - schema: hex_pinyin_fuzzy
+menu:
+  page_size: 9
