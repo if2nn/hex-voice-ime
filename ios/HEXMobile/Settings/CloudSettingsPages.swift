@@ -491,6 +491,7 @@ struct JournalSettingsPage: View {
                 SettingsDivider()
                 CloudCheckRow(title: String(localized: "Send today now")) {
                     let today = journal.day(of: Date())
+                    FeatureUsage.webhook.count()
                     try await journal.push(today)
                     return String(localized: "Sent \(journal.entries(on: today).count) dictations")
                 }
@@ -549,11 +550,13 @@ private struct JournalDayPage: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 12)
                             }
+                            .simultaneousGesture(TapGesture().onEnded { FeatureUsage.journalExport.count() })
                         }
                     }
                 }
                 SettingsDivider()
                 CloudCheckRow(title: String(localized: "Send to the webhook")) {
+                    FeatureUsage.webhook.count()
                     try await journal.push(day)
                     return String(localized: "Sent \(entries.count) dictations")
                 }
@@ -795,6 +798,7 @@ struct PinyinSettingsPage: View {
         let texts = journal.days().suffix(30).flatMap { journal.entries(on: $0).map(\.text) }
         let found = VocabularyMiner.candidates(in: texts, known: { engine?.knows($0) ?? false }, existing: vocabulary.terms)
         guard !found.isEmpty else { return [] }
+        FeatureUsage.jevWords.count()
         let answers = try await JevClient.judge(found.map { ($0.term, $0.sentence) }, configuration: jev, session: session)
         let added = zip(found, answers).filter { ($0.1 ?? 0) >= termThreshold }.map(\.0.term)
         guard !added.isEmpty else { return [] }

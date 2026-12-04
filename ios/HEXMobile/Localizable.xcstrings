@@ -8076,6 +8076,16 @@
           }
         }
       }
+    },
+    "Release notes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新日志"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

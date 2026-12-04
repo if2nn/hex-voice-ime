@@ -114,7 +114,7 @@ struct ContentView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             KeptSettings.sync()
-            DualCaptionsJournal.importSessions()
+            for _ in 0..<DualCaptionsJournal.importSessions() { FeatureUsage.captions.count() }
             Task { await MeetingRecorder.shared.recoverIfNeeded() }
             // This build's full keyboard is English; Chinese is the nine-key keyboard.
             if LanguageSettings().keyboardLanguages != [.english] { LanguageSettings().keyboardLanguages = [.english] }
@@ -445,6 +445,8 @@ struct ContentView: View {
             PrivacySettingsPage()
         case .experiments:
             ExperimentsSettingsPage()
+        case .changelog:
+            ChangelogPage()
         }
     }
 

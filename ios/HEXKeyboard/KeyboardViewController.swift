@@ -743,6 +743,11 @@ final class KeyboardViewController: UIInputViewController {
         syncLocalDictationAvailability(access: dictationAccess(now: Date().timeIntervalSince1970))
         viewModel.onStyleSelected = { [weak self] style in
             guard let self else { return }
+            switch style {
+            case .verbatim: FeatureUsage.styleNative.count()
+            case .polished: FeatureUsage.stylePolished.count()
+            default: FeatureUsage.styleNotes.count()
+            }
             self.bridge.style = style
             self.localDictation.updateActiveStyle(style)
             if self.viewModel.style != style {
@@ -776,6 +781,7 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.onVoiceEdit = { [weak self] in
             guard let self, !self.viewModel.cloudBusy, let target = self.reworkTarget(),
                   let dictate = self.viewModel.onLocalDictateTap else { return }
+            FeatureUsage.voiceEdit.count()
             self.editTarget = target
             self.editArmed = true
             dictate()
@@ -808,6 +814,7 @@ final class KeyboardViewController: UIInputViewController {
             if self.viewModel.showsClipboard {
                 self.viewModel.showsClipboard = false
             } else {
+                FeatureUsage.clipboardPanel.count()
                 self.takeClipboard()
                 self.viewModel.clipboardItems = ClipboardStore().items()
                 self.viewModel.showsClipboard = true
@@ -837,7 +844,7 @@ final class KeyboardViewController: UIInputViewController {
         // The bar's 拼 brings the Chinese keyboard up under the bar, and takes it away again.
         viewModel.onPinyinTap = { [weak self] in
             guard let self else { return }
-            if self.nineKey == nil { self.openNineKey() } else { self.closeNineKey(remember: true) }
+            if self.nineKey == nil { FeatureUsage.nineKey.count(); self.openNineKey() } else { self.closeNineKey(remember: true) }
         }
         viewModel.onDelete = { [weak self] in
             if let self, let log = self.typingLog {
@@ -868,6 +875,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         viewModel.onReturnHeld = { [weak self] in
             guard let self, self.textDocumentProxy.returnKeyType == .send else { return }
+            FeatureUsage.returnHeld.count()
             self.returnKeyWillInsert()
             self.textDocumentProxy.insertText(CloudSettings().returnSends ? CloudSettings.lineBreakInSendingField : "\n")
             self.observeDictationEdits(fromKeys: true)
@@ -877,6 +885,7 @@ final class KeyboardViewController: UIInputViewController {
             if url == self.viewModel.coldStartURL, case .opensHex(let reason?) = self.viewModel.route {
                 KeyboardSelfDictation().recordHandedToHex(reason)
             }
+            if url == KeyboardLaunchRequest.home.url { FeatureUsage.logo.count() }
             ContainingAppOpener.open(url, from: self)
         }
         viewModel.onDismissTranslationNote = { [weak self] in self?.showTranslationNote(nil) }
@@ -1194,6 +1203,9 @@ final class KeyboardViewController: UIInputViewController {
             rework("edited", target: target) { try await LanguageModelClient.edit($0, instruction: transcript) }
             return
         }
+        FeatureUsage.dictation.count()
+        if nineKey != nil { FeatureUsage.nineKeyDictation.count() }
+        if LiveDictationSettings().typesIntoField { FeatureUsage.liveTyping.count() }
         if let outcome = ModelOutcome.take() {
             viewModel.showModelNote(outcome.message, isFailure: !outcome.ran)
         }
@@ -1428,6 +1440,7 @@ final class KeyboardViewController: UIInputViewController {
         panel.onSelectionStep = { [weak self] in self?.viewModel.onKeyFeedback?() }
         panel.onInsert = { [weak self, weak panel] text, entry, source in
             guard let self else { return }
+            FeatureUsage.clipboardInsert.count()
             self.typingLog?.edit("insert", [
                 TypingLogField("inserted", .string(text)),
                 TypingLogField("src", .string("emoji_\(source)")),
@@ -1488,6 +1501,7 @@ final class KeyboardViewController: UIInputViewController {
             model.rerank = { [weak self] candidates, _ in
                 guard let self, let composing = self.nineKeyModel?.composition else { return nil }
                 let context = String((self.textDocumentProxy.documentContextBeforeInput ?? "").suffix(40))
+                FeatureUsage.jevRerank.count()
                 return await JevClient.rerank(candidates, text: { $0.text }, context: context, pinyin: composing, configuration: jev)
             }
         }

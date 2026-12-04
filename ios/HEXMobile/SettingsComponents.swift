@@ -32,6 +32,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case keyboard
     case privacy
     case experiments
+    case changelog
 
     var title: String {
         switch self {
@@ -46,6 +47,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
         case .keyboard: String(localized: "Keyboard")
         case .privacy: String(localized: "Privacy")
         case .experiments: String(localized: "Labs")
+        case .changelog: String(localized: "Release notes")
         }
     }
 
@@ -62,6 +64,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
         case .keyboard: "keyboard"
         case .privacy: "lock"
         case .experiments: "testtube.2"
+        case .changelog: "list.bullet.rectangle"
         }
     }
 }

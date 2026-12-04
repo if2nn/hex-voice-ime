@@ -118,7 +118,8 @@ final class LiveDictationText: ObservableObject {
 
 /// Settings › Dictation's two switches for what happens while you speak, in the App Group so
 /// the keyboard reads them: Show what I say (the words over the keys, on by default) and
-/// Type as I speak (the words typed into the field, off by default).
+/// Type as I speak (the words typed into the field, on until changed: a realtime service's
+/// words belong where they are going).
 nonisolated struct LiveDictationSettings {
     static let previewKey = "settings.liveDictationPreview"
     static let typingKey = "settings.liveDictationTyping"
@@ -131,12 +132,12 @@ nonisolated struct LiveDictationSettings {
     }
 
     var showsPreview: Bool {
-        get { defaults?.object(forKey: Self.previewKey) as? Bool ?? true }
+        get { defaults?.object(forKey: Self.previewKey) as? Bool ?? false }
         nonmutating set { defaults?.set(newValue, forKey: Self.previewKey) }
     }
 
     var typesIntoField: Bool {
-        get { defaults?.object(forKey: Self.typingKey) as? Bool ?? false }
+        get { defaults?.object(forKey: Self.typingKey) as? Bool ?? true }
         nonmutating set { defaults?.set(newValue, forKey: Self.typingKey) }
     }
 

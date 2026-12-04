@@ -66,6 +66,7 @@ final class MeetingRecorder {
             return
         }
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        FeatureUsage.meeting.count()
         id = UUID().uuidString
         guard let url = Self.pcmURL(id), let writer = SessionAudioWriter(url: url) else {
             problem = String(localized: "Couldn\u{2019}t create the recording file.")
