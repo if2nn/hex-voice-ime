@@ -664,6 +664,10 @@ struct KeyboardSurfaceView: View {
             }
             .padding(.leading, -TopBarMetrics.hexMarkOverlap)
 
+            if isStageActive {
+                BarLiveWords(text: model.liveText, color: p.textBase)
+            }
+
             Spacer(minLength: 4)
 
             if showsPasteDictation {
@@ -1714,5 +1718,23 @@ struct KeyboardSurfaceView: View {
     private func returnInk(_ p: KeyboardChromePalette) -> Color {
         if !model.returnKeyEnabled { return p.returnDisabledInk }
         return model.returnKey.isAction ? .white : p.textBase
+    }
+}
+
+/// Show what I say in the bar: the newest of the words so far on the bar's one line, while a
+/// dictation records and that switch is the one chosen.
+private struct BarLiveWords: View {
+    @ObservedObject var text: LiveDictationText
+    let color: Color
+
+    var body: some View {
+        if text.showsPreview, let words = text.transcript?.text, !words.isEmpty {
+            Text(verbatim: words)
+                .font(.system(size: 13))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .truncationMode(.head)
+                .accessibilityLabel(words)
+        }
     }
 }

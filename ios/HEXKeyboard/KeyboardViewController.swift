@@ -821,6 +821,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         viewModel.onClipboardInsert = { [weak self] item in
+            FeatureUsage.clipboardInsert.count()
             self?.textDocumentProxy.insertText(item.text)
             self?.observeDictationEdits(fromKeys: true)
         }
@@ -1440,7 +1441,6 @@ final class KeyboardViewController: UIInputViewController {
         panel.onSelectionStep = { [weak self] in self?.viewModel.onKeyFeedback?() }
         panel.onInsert = { [weak self, weak panel] text, entry, source in
             guard let self else { return }
-            FeatureUsage.clipboardInsert.count()
             self.typingLog?.edit("insert", [
                 TypingLogField("inserted", .string(text)),
                 TypingLogField("src", .string("emoji_\(source)")),
