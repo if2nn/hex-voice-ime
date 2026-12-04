@@ -144,16 +144,24 @@ enum KeyboardCloud {
     /// model is set. A failed cleanup keeps the words as heard.
     static func refine(style: DictationStyle, polished: @escaping @MainActor (Bool) -> Void) -> ((String) async -> String)? {
         let settings = CloudSettings()
-        guard settings.polishes(style) else { return nil }
+        guard settings.polishes(style) else {
+            // A model's style with no model: said, never passed off as tidied.
+            if style.usesLanguageModel {
+                ModelOutcome.note(ran: false, message: String(localized: "No language model set up: inserted as recognised"))
+            }
+            return nil
+        }
         return { text in
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return text }
             do {
                 let result = try await LanguageModelClient.polish(text, style: style, settings: settings)
                 await polished(true)
+                ModelOutcome.note(ran: true, message: String(localized: "\(style.label) by \(settings.modelName)"))
                 return result
             } catch {
                 log("cloud: polish failed (\(error.localizedDescription)), kept as heard")
                 CloudStatus.note("Polish: \(error.localizedDescription)")
+                ModelOutcome.note(ran: false, message: String(localized: "Language model failed: inserted as recognised"))
                 return text
             }
         }

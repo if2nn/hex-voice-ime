@@ -61,6 +61,7 @@ nonisolated struct CloudSettings: @unchecked Sendable {
         static let webhookURL = "cloud.webhook.url"
         static let barPunctuation = "bar.punctuation"
         static let precisePinyin = "pinyin.precise"
+        static let returnBreaksLine = "return.breaksLine"
         static let jevKey = "jev.key"
         static let jevURL = "jev.url"
         static let jevModel = "jev.model"
@@ -179,7 +180,7 @@ nonisolated struct CloudSettings: @unchecked Sendable {
         nonmutating set { set(newValue, Key.modelName) }
     }
 
-    var hasLanguageModel: Bool { !modelName.isEmpty }
+    var hasLanguageModel: Bool { !modelName.isEmpty && !modelURL.isEmpty }
 
     /// The language model's system prompt for the bar's `style`: your own, or the built-in
     /// one while yours is empty; nil for Verbatim, which the model never sees. The dictation
@@ -223,6 +224,18 @@ nonisolated struct CloudSettings: @unchecked Sendable {
         get { !(defaults?.bool(forKey: Key.precisePinyin) ?? false) }
         nonmutating set { defaults?.set(!newValue, forKey: Key.precisePinyin) }
     }
+
+    // MARK: Return
+
+    /// In a field whose return key sends (a chat's), the key sends, blue, and holding it
+    /// starts a new line; off, the key starts a new line and holding it sends.
+    var returnSends: Bool {
+        get { !(defaults?.bool(forKey: Key.returnBreaksLine) ?? false) }
+        nonmutating set { defaults?.set(!newValue, forKey: Key.returnBreaksLine) }
+    }
+
+    /// A line break a sending field keeps as text: a plain "\n" there is the send itself.
+    static let lineBreakInSendingField = "\u{2028}"
 
     // MARK: Jev
 
@@ -334,6 +347,24 @@ nonisolated struct CloudError: LocalizedError, Sendable {
 
 /// The last cloud call that failed, for the app's diagnostics: which service and why, never
 /// what was said.
+/// What the language model did with the dictation being inserted: the keyboard says so in
+/// its bar, so text that went through the model is told from text that didn't.
+nonisolated enum ModelOutcome {
+    private static let key = "cloud.modelOutcome"
+
+    static func note(ran: Bool, message: String, defaults: UserDefaults? = UserDefaults(suiteName: KeyboardBridge.appGroup)) {
+        defaults?.set(["ran": ran, "message": message, "at": Date().timeIntervalSince1970], forKey: key)
+    }
+
+    /// The outcome noted in the last minute, once.
+    static func take(now: Date = Date(), defaults: UserDefaults? = UserDefaults(suiteName: KeyboardBridge.appGroup)) -> (ran: Bool, message: String)? {
+        guard let value = defaults?.dictionary(forKey: key), let message = value["message"] as? String,
+              let ran = value["ran"] as? Bool, let at = value["at"] as? Double else { return nil }
+        defaults?.removeObject(forKey: key)
+        return now.timeIntervalSince1970 - at < 60 ? (ran, message) : nil
+    }
+}
+
 nonisolated enum CloudStatus {
     private static let key = "cloud.lastFailure"
 

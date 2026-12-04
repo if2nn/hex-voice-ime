@@ -590,7 +590,7 @@ final class HexStyleMenuView: UIView {
     enum Page { case styles, languages, moreLanguages, translation }
 
     var palette = FullKeyboardPalette(isDark: false) { didSet { rebuild() } }
-    var style: DictationStyle = .polished { didSet { rebuild() } }
+    var style: DictationStyle = .verbatim { didSet { rebuild() } }
     /// Settings › Dictation language (nil for Automatic), what Automatic resolves to, and the
     /// quick choices; with no choices the menu has no Language row.
     var dictationLanguage: String? { didSet { if dictationLanguage != oldValue { rebuild() } } }
@@ -706,7 +706,7 @@ final class HexStyleMenuView: UIView {
         rows = []
         switch page {
         case .styles:
-            for option in DictationStyle.allCases {
+            for option in DictationStyle.offered {
                 rows.append(makeRow(title: option.label, selected: option == style) { [weak self] in
                     self?.onStyle?(option)
                 })

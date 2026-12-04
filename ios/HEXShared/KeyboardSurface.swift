@@ -634,16 +634,11 @@ struct KeyboardSurfaceView: View {
         HStack(spacing: 8) {
             Button {
                 model.onKeyFeedback?()
-                switch model.route {
-                case .setUp:
+                // The mark opens Hex; Dictate alone starts a dictation.
+                if case .setUp = model.route {
                     model.onOpenURL?(KeyboardLaunchRequest.setup.url)
-                case .warm:
-                    // As Dictate, which shows only while nothing records.
-                    if !isStageActive { model.onDictateTap?() }
-                case .inKeyboard:
-                    model.onLocalDictateTap?()
-                case .needsModel, .opensHex:
-                    model.dictateWhereUnavailable()
+                } else if !isStageActive {
+                    model.onOpenURL?(KeyboardLaunchRequest.home.url)
                 }
             } label: {
                 HexMarkView(
@@ -860,18 +855,26 @@ struct KeyboardSurfaceView: View {
     }
 
     private func styleTrayBar(palette p: KeyboardChromePalette) -> some View {
-        let firstStyle = DictationStyle.allCases.first
+        let firstStyle = DictationStyle.offered.first
+        let hasModel = CloudSettings().hasLanguageModel
         return HStack(spacing: 4) {
-            ForEach(DictationStyle.allCases, id: \.self) { candidate in
+            ForEach(DictationStyle.offered, id: \.self) { candidate in
                 let active = candidate == model.style
+                // Polished and Notes are the language model's: without one they can't be chosen.
+                let unavailable = candidate.usesLanguageModel && !hasModel
                 Button {
                     model.onKeyFeedback?()
-                    model.onStyleSelected?(candidate)
                     model.setActiveTray(.none, reduceMotion: reduceMotion)
+                    if unavailable {
+                        model.showModelNote(String(localized: "Set up a language model in Hex first"), isFailure: true)
+                    } else {
+                        model.onStyleSelected?(candidate)
+                    }
                 } label: {
                     Text(candidate.label)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(active ? p.textBase : p.textMuted)
+                        .opacity(unavailable ? 0.4 : 1)
                         .padding(.horizontal, 11)
                         .frame(height: 26)
                         .background(active ? p.chipActiveFill : p.chipIdleFill, in: Capsule())
@@ -1668,6 +1671,8 @@ struct KeyboardSurfaceView: View {
             }
 
             Button {
+                // The lift after a long press isn't a second return.
+                if model.returnKeyHeld { model.returnKeyHeld = false; return }
                 model.onKeyFeedback?()
                 model.onReturn?()
             } label: {
@@ -1679,6 +1684,13 @@ struct KeyboardSurfaceView: View {
                     .contentShape(RoundedRectangle(cornerRadius: HexTheme.controlRadius, style: .continuous))
             }
             .buttonStyle(KeyboardKeyButtonStyle(palette: p, fill: returnFill(p)))
+            // Where return sends, holding it does the other of send and new line.
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                guard model.returnKeyHasAlternate else { return }
+                model.returnKeyHeld = true
+                model.onKeyFeedback?()
+                model.onReturnHeld?()
+            })
             .disabled(!model.returnKeyEnabled)
             .accessibilityLabel(model.returnKey.accessibilityLabel)
         }

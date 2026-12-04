@@ -221,6 +221,21 @@ struct KeyboardSettingsPage: View {
                 }
             }
 
+            SettingsCard {
+                SettingsToggleRow(
+                    title: String(localized: "Return sends in chats"),
+                    detail: String(localized: "Where an app’s return key sends, the key is blue and sends, and holding it starts a new line. Off: it starts a new line and holding it sends."),
+                    isOn: Binding(
+                        get: { _ = revision; return CloudSettings().returnSends },
+                        set: { CloudSettings().returnSends = $0; revision += 1 }
+                    )
+                )
+            }
+            Text("Hex turns off Apple’s dictation microphone under the keyboard. If it still shows, switch off Settings › General › Keyboard › Enable Dictation.")
+                .font(.footnote)
+                .foregroundStyle(HexTheme.textMuted)
+                .padding(.horizontal, 4)
+
             // Typing: autocorrect, swipe, vocabulary.
             if fullKeyboard {
                 SettingsSectionHeader(title: "Typing")

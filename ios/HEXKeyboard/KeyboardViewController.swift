@@ -144,6 +144,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // Hex dictates itself: UIKit turns the system's dictation key under the keyboard off.
+        hasDictationKey = true
         reportFullAccess(force: true)
         // The nine-key keyboard is drawn for light or dark when it opens; redraw it when that changes.
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: KeyboardViewController, _: UITraitCollection) in
@@ -852,10 +854,18 @@ final class KeyboardViewController: UIInputViewController {
                     TypingLogField("src", .string("bar")),
                 ])
             }
-            self?.returnKeyWillInsert()
-            self?.textDocumentProxy.insertText("\n")
-            self?.observeDictationEdits(fromKeys: true)
-            self?.typingLog?.context("return")
+            guard let self else { return }
+            self.returnKeyWillInsert()
+            let breaksLine = self.textDocumentProxy.returnKeyType == .send && !CloudSettings().returnSends
+            self.textDocumentProxy.insertText(breaksLine ? CloudSettings.lineBreakInSendingField : "\n")
+            self.observeDictationEdits(fromKeys: true)
+            self.typingLog?.context("return")
+        }
+        viewModel.onReturnHeld = { [weak self] in
+            guard let self, self.textDocumentProxy.returnKeyType == .send else { return }
+            self.returnKeyWillInsert()
+            self.textDocumentProxy.insertText(CloudSettings().returnSends ? CloudSettings.lineBreakInSendingField : "\n")
+            self.observeDictationEdits(fromKeys: true)
         }
         viewModel.onOpenURL = { [weak self] url in
             guard let self else { return }
@@ -1179,6 +1189,9 @@ final class KeyboardViewController: UIInputViewController {
             rework("edited", target: target) { try await LanguageModelClient.edit($0, instruction: transcript) }
             return
         }
+        if let outcome = ModelOutcome.take() {
+            viewModel.showModelNote(outcome.message, isFailure: !outcome.ran)
+        }
         // A two-thumb Dictate's words replace the range it picked, if the field still shows
         // it; either way, the context below is read after that, so spacing sees the result.
         fullKeyboard?.engine.commitHangulComposition()
@@ -1499,7 +1512,9 @@ final class KeyboardViewController: UIInputViewController {
             model: model,
             isDark: FullKeyboardPalette.isDark(traits: traitCollection),
             punctuation: CloudSettings().barPunctuationKeys,
-            returnTitle: Self.nineKeyReturnTitle(textDocumentProxy.returnKeyType ?? .default),
+            returnTitle: Self.nineKeyReturnTitle(
+                textDocumentProxy.returnKeyType == .send && !CloudSettings().returnSends ? .default : textDocumentProxy.returnKeyType ?? .default
+            ),
             onFeedback: { [weak self] in self?.viewModel.onKeyFeedback?() },
             onReturn: { [weak self] in self?.viewModel.onReturn?() },
             onBar: { [weak self] in self?.closeNineKey(remember: true) },
@@ -1774,7 +1789,10 @@ final class KeyboardViewController: UIInputViewController {
         // No interface style override: iOS already gives the keyboard the field's appearance
         // (a field that asks for a dark keyboard gets dark traits in light mode, like the system
         // keyboard), while the document proxy's `keyboardAppearance` can go stale.
-        let nextReturn = ReturnKeyStyle(textDocumentProxy.returnKeyType)
+        // Where return sends, Settings › Keyboard decides whether the key sends or breaks the line.
+        let sends = textDocumentProxy.returnKeyType == .send
+        viewModel.returnKeyHasAlternate = sends
+        let nextReturn = ReturnKeyStyle(sends && !CloudSettings().returnSends ? .default : textDocumentProxy.returnKeyType)
         if viewModel.returnKey != nextReturn {
             viewModel.returnKey = nextReturn
         }

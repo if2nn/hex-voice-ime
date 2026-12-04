@@ -612,8 +612,8 @@ struct KeyboardBridge {
     var style: DictationStyle {
         get {
             guard let raw = defaults?.string(forKey: Key.style),
-                  let parsed = DictationStyle(rawValue: raw) else {
-                return .polished
+                  let parsed = DictationStyle(rawValue: raw), DictationStyle.offered.contains(parsed) else {
+                return .verbatim
             }
             return parsed
         }

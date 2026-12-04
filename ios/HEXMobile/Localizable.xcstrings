@@ -7766,6 +7766,116 @@
           }
         }
       }
+    },
+    "Original" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原生"
+          }
+        }
+      }
+    },
+    "The language model tidies it into full sentences" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大模型整理成通顺的句子"
+          }
+        }
+      }
+    },
+    "The language model writes it as notes and lists" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大模型整理成笔记和列表"
+          }
+        }
+      }
+    },
+    "What was recognised, no language model" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只出识别结果，不经过大模型"
+          }
+        }
+      }
+    },
+    "Set up a language model in Hex first" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先在 Hex 里配置大模型"
+          }
+        }
+      }
+    },
+    "No language model set up: inserted as recognised" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未配置大模型，已按识别结果插入"
+          }
+        }
+      }
+    },
+    "Language model failed: inserted as recognised" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大模型调用失败，已按识别结果插入"
+          }
+        }
+      }
+    },
+    "%@ by %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已%1$@（%2$@）"
+          }
+        }
+      }
+    },
+    "Return sends in chats" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聊天里回车键是发送"
+          }
+        }
+      }
+    },
+    "Where an app’s return key sends, the key is blue and sends, and holding it starts a new line. Off: it starts a new line and holding it sends." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在回车即发送的 App 里：打开时按键为蓝色、点按发送、长按换行；关闭时点按换行、长按发送。"
+          }
+        }
+      }
+    },
+    "Hex turns off Apple’s dictation microphone under the keyboard. If it still shows, switch off Settings › General › Keyboard › Enable Dictation." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hex 会关掉键盘下方苹果自带的听写麦克风。如果它仍然出现，请到 系统设置 › 通用 › 键盘 关闭「启用听写」。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

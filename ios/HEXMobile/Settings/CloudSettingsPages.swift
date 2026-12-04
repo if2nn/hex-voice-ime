@@ -323,7 +323,7 @@ struct SpeechServiceSettingsPage: View {
 /// voice, and what each is told.
 struct LanguageModelSettingsPage: View {
     /// The styles the model cleans up, each with its own prompt.
-    static let styles = DictationStyle.allCases.filter { CloudPrompts.level(for: $0) != nil }
+    static let styles = DictationStyle.offered.filter { CloudPrompts.level(for: $0) != nil }
     private let settings = CloudSettings()
     @State private var url = CloudSettings().modelURL
     @State private var key = CloudSettings().modelKey

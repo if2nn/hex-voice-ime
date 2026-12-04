@@ -202,6 +202,7 @@ final class KeyboardViewModel: ObservableObject {
             if let translationNote { return .translationNote(translationNote) }
             return isWarmAvailable ? .warm : .none
         case .idle:
+            if let modelNote { return .message(modelNote.text, isFailure: modelNote.isFailure) }
             if let dictationBlock { return .dictationBlock(dictationBlock) }
             if let translationNote { return .translationNote(translationNote) }
             if let statusMessage { return .message(statusMessage, isFailure: false) }
@@ -292,7 +293,21 @@ final class KeyboardViewModel: ObservableObject {
         if case .message(let text, isFailure: true) = statusSlot { return text }
         return nil
     }
-    @Published var style: DictationStyle = .polished
+    @Published var style: DictationStyle = .verbatim
+    /// What the language model did with the last dictation, or why a style can't be chosen:
+    /// shown in the bar's status slot for a few seconds.
+    @Published var modelNote: (text: String, isFailure: Bool)?
+    private var modelNoteID = 0
+
+    func showModelNote(_ text: String, isFailure: Bool, for seconds: TimeInterval = 4) {
+        modelNoteID += 1
+        let id = modelNoteID
+        modelNote = (text, isFailure)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.modelNoteID == id else { return }
+            self.modelNote = nil
+        }
+    }
     @Published var activeTray: PickerTray = .none
     /// Settings › Dictation language (nil for Automatic), what Automatic resolves to, and the
     /// languages the keyboard's quick switch offers. Empty choices hide the switch.
@@ -386,6 +401,10 @@ final class KeyboardViewModel: ObservableObject {
     /// The delete key tapped while it offers Undo, after a clear.
     var onUndoClear: (() -> Void)?
     var onReturn: (() -> Void)?
+    /// Holding return in a field whose return sends: the other of send and new line.
+    var onReturnHeld: (() -> Void)?
+    var returnKeyHasAlternate = false
+    var returnKeyHeld = false
     var onOpenURL: ((URL) -> Void)?
     /// The translation note's ✕.
     var onDismissTranslationNote: (() -> Void)?

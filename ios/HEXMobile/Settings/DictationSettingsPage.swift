@@ -94,7 +94,7 @@ struct DictationSettingsPage: View {
                     SettingsRowLabel(title: String(localized: "Style"))
                     Spacer(minLength: 8)
                     Menu {
-                        ForEach(DictationStyle.allCases, id: \.self) { candidate in
+                        ForEach(DictationStyle.offered, id: \.self) { candidate in
                             Button {
                                 dictation.setStyle(candidate)
                             } label: {

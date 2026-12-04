@@ -11,22 +11,30 @@ nonisolated enum DictationStyle: String, Codable, CaseIterable, Sendable {
         case .polished: String(localized: "Polished")
         case .casual: String(localized: "Casual")
         case .notes: String(localized: "Notes")
-        case .verbatim: String(localized: "Verbatim")
+        case .verbatim: String(localized: "Original")
         }
     }
 
     var shortHint: String {
         switch self {
-        case .polished: String(localized: "Full sentences, fillers trimmed")
+        case .polished: String(localized: "The language model tidies it into full sentences")
         case .casual: String(localized: "Texting: lowercase start, no final period")
-        case .notes: String(localized: "Short lines, a list for several items")
-        case .verbatim: String(localized: "Exact words from the model")
+        case .notes: String(localized: "The language model writes it as notes and lists")
+        case .verbatim: String(localized: "What was recognised, no language model")
         }
     }
 
+    /// The styles the keyboard and the app offer: Verbatim (shown as Original) inserts what
+    /// the speech service heard, the other two go through the language model. Casual is no
+    /// longer offered; where it was chosen, Original is.
+    static let offered: [DictationStyle] = [.verbatim, .polished, .notes]
+
+    /// Whether this style's text comes from the language model.
+    var usesLanguageModel: Bool { self != .verbatim }
+
     var next: DictationStyle {
-        let all = Self.allCases
-        guard let index = all.firstIndex(of: self) else { return .polished }
+        let all = Self.offered
+        guard let index = all.firstIndex(of: self) else { return .verbatim }
         return all[(index + 1) % all.count]
     }
 }
