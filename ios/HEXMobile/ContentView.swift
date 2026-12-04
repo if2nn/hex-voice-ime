@@ -106,6 +106,11 @@ struct ContentView: View {
             // Leaving the app: whatever was typed into the settings pages reaches the keychain.
             if phase != .active { KeptSettings.sync() }
         }
+        // A key just typed reaches the keychain within the second, not only on leaving the app.
+        .onReceive(
+            NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+                .debounce(for: .seconds(1), scheduler: RunLoop.main)
+        ) { _ in KeptSettings.sync() }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             KeptSettings.sync()

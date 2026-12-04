@@ -241,21 +241,30 @@ nonisolated final class PinyinEngine: @unchecked Sendable {
     }
 
     private static let partialCost: Float = 4
+    private static let fuzzyCost: Float = 6
     private static let perRange = 12
 
     /// Every word the keys spell from `start`, the best few of each reading.
     private func matches(_ keys: [UInt8], from start: Int, fuzzy: Bool, learned: Learned, pinned: UInt16?, into found: inout [Match]) {
+        var typed: [UInt16] = []
         func walk(_ position: Int, _ range: Range<Int>, _ depth: Int) {
             guard depth < 8 else { return }
             for edge in edges(keys, from: position) {
                 if depth == 0, let pinned, edge.syllable != pinned { continue }
                 let next = step(range, depth: depth, syllable: edge.syllable, fuzzy: fuzzy)
                 guard !next.isEmpty else { continue }
+                typed.append(edge.syllable)
+                defer { typed.removeLast() }
                 let whole = ending(next, depth: depth + 1, fuzzy: fuzzy)
                 // Most used first within one reading; fuzzy readings mix, so look further.
                 for position in whole.prefix(fuzzy ? Self.perRange * 3 : Self.perRange) {
                     let item = entry(position, fuzzy: fuzzy)
                     var score = weights[item] - (edge.partial ? Self.partialCost : 0)
+                    // A word typed as its sound-alike gives way to the words spelt as typed.
+                    if fuzzy {
+                        let first = Int(starts[item])
+                        for index in typed.indices where units[first + index] != typed[index] { score -= Self.fuzzyCost }
+                    }
                     if !learned.counts.isEmpty, let count = learned.counts[Learned.key(text(item), reading(item))] {
                         score += 3 + 2 * log(Float(count) + 1)
                     }
