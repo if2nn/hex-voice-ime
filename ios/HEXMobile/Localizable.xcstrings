@@ -6676,6 +6676,546 @@
           }
         }
       }
+    },
+    "Polish" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "润色"
+          }
+        }
+      }
+    },
+    "Edit by voice" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音修改"
+          }
+        }
+      }
+    },
+    "Translate last" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻译上一段"
+          }
+        }
+      }
+    },
+    "Working" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "处理中"
+          }
+        }
+      }
+    },
+    "Speech service" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音识别服务"
+          }
+        }
+      }
+    },
+    "Language model" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大模型"
+          }
+        }
+      }
+    },
+    "Journal" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每日记录"
+          }
+        }
+      }
+    },
+    "OpenAI-compatible" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI 兼容"
+          }
+        }
+      }
+    },
+    "Standard" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标准"
+          }
+        }
+      }
+    },
+    "Tidy" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整理"
+          }
+        }
+      }
+    },
+    "Rewrite" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重写"
+          }
+        }
+      }
+    },
+    "Punctuation, and um and uh removed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只加标点，去掉“嗯、呃”"
+          }
+        }
+      }
+    },
+    "Also removes filler words, repeats and false starts" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再去掉口头禅、重复和改口"
+          }
+        }
+      }
+    },
+    "Also merges restatements and reorders for clarity" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再合并重复表述、调整语序"
+          }
+        }
+      }
+    },
+    "Rewrites into clean prose and fixes misheard words" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重写成通顺的书面语，并修正听错的词"
+          }
+        }
+      }
+    },
+    "Soniox (as you speak)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soniox（边说边译）"
+          }
+        }
+      }
+    },
+    "Audio goes to Soniox while you speak, and the words appear as it hears them. Without a key the keyboard uses this iPhone's recognition." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "说话时音频会发送到 Soniox，文字边说边出。没填 key 时键盘使用本机识别。"
+          }
+        }
+      }
+    },
+    "API key" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API key"
+          }
+        }
+      }
+    },
+    "Languages you speak (codes, most used first)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你说的语言（语言代码，常用的在前）"
+          }
+        }
+      }
+    },
+    "Address" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地址"
+          }
+        }
+      }
+    },
+    "Check the connection" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "测试连接"
+          }
+        }
+      }
+    },
+    "The recording is uploaded when you stop, to any service with OpenAI's /audio/transcriptions (OpenAI, Groq, SiliconFlow, your own Whisper server). Words appear after you stop." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止后上传录音，支持任何提供 OpenAI /audio/transcriptions 接口的服务（OpenAI、Groq、硅基流动、自建 Whisper 等）。停止后才出文字。"
+          }
+        }
+      }
+    },
+    "Hint for the model (optional)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "给模型的提示（可选）"
+          }
+        }
+      }
+    },
+    "Nothing leaves this iPhone. Choose the speech model in Dictation." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数据不离开本机。语音模型在“听写”里选择。"
+          }
+        }
+      }
+    },
+    "Last problem" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近一次问题"
+          }
+        }
+      }
+    },
+    "Any service with OpenAI's /chat/completions. The text you polish, translate or edit is sent to it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任何提供 OpenAI /chat/completions 接口的服务。要润色、翻译或修改的文字会发送给它。"
+          }
+        }
+      }
+    },
+    "Try Polish on a sample" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用示例试一下润色"
+          }
+        }
+      }
+    },
+    "Polish every dictation" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每次听写自动润色"
+          }
+        }
+      }
+    },
+    "Off: tap Polish in the keyboard when you want it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭时，需要时在键盘上点“润色”"
+          }
+        }
+      }
+    },
+    "Translate" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻译"
+          }
+        }
+      }
+    },
+    "Soniox translates only while Soniox is the speech service; otherwise the language model does. Pick the language in the keyboard's language row." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有识别服务是 Soniox 时才能用 Soniox 翻译，否则由大模型翻译。目标语言在键盘的语言栏里选。"
+          }
+        }
+      }
+    },
+    "Prompts" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提示词"
+          }
+        }
+      }
+    },
+    "Translate ({target_language} is the language)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻译（{target_language} 代表目标语言）"
+          }
+        }
+      }
+    },
+    "Use built-in" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复内置"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示"
+          }
+        }
+      }
+    },
+    "Hide" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏"
+          }
+        }
+      }
+    },
+    "Everything you dictate with the keyboard is kept on this iPhone, by day." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用键盘听写的所有文字都按天保存在本机。"
+          }
+        }
+      }
+    },
+    "Nothing dictated yet" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有听写记录"
+          }
+        }
+      }
+    },
+    "Webhook" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Webhook"
+          }
+        }
+      }
+    },
+    "Authorization header (optional)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Authorization 请求头（可选）"
+          }
+        }
+      }
+    },
+    "Send each finished day" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动推送已结束的每一天"
+          }
+        }
+      }
+    },
+    "Sent the next time you open the app or use the keyboard, not at a set hour" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在你下次打开 App 或使用键盘时推送，不是固定时间"
+          }
+        }
+      }
+    },
+    "Send today now" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在推送今天的内容"
+          }
+        }
+      }
+    },
+    "Sent %lld dictations" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已推送 %lld 条"
+          }
+        }
+      }
+    },
+    "Recordings" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录音"
+          }
+        }
+      }
+    },
+    "Keep recordings" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留录音"
+          }
+        }
+      }
+    },
+    "About 2 MB a minute; off keeps the text only" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每分钟约 2 MB；关闭则只保留文字"
+          }
+        }
+      }
+    },
+    "Delete after %lld days" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 天后删除"
+          }
+        }
+      }
+    },
+    "Send to the webhook" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推送到 webhook"
+          }
+        }
+      }
+    },
+    "Delete this day" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除这一天"
+          }
+        }
+      }
+    },
+    "Delete this day's dictations and recordings?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除这一天的听写记录和录音？"
+          }
+        }
+      }
+    },
+    "Enter the API key first" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先填写 API key"
+          }
+        }
+      }
+    },
+    "Connected: Soniox accepted the key and model" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接成功：Soniox 接受了 key 和模型"
+          }
+        }
+      }
+    },
+    "Connected: the service accepted the recording" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接成功：服务接受了录音"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
