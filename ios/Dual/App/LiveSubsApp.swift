@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import ReplayKit
 import Observation
@@ -206,6 +207,9 @@ struct LiveView: View {
     DualHeader(title: "字幕样式")
     StyleSection()
 
+    DualHeader(title: "录音")
+    SessionAudioSection().environment(history)
+
     SectionCard {
      NavigationLink { HistoryListView().environment(history) } label: { DualLinkLabel(title: "字幕记录", icon: "clock.arrow.circlepath") }
       .buttonStyle(.plain)
@@ -313,6 +317,78 @@ struct SectionCard<Content: View>: View {
  }
 }
 
+// MARK: - Session audio
+
+/// Whether captions keep their audio, for how long, and how much is kept now.
+@available(iOS 26.0, *)
+struct SessionAudioSection: View {
+ @Environment(HistoryStore.self) private var history
+ @State private var keeps = SessionAudio.keeps(HistoryStore.groupDefaults)
+ @State private var days = SessionAudio.days(HistoryStore.groupDefaults)
+ @State private var confirmClear = false
+ var body: some View {
+  SectionCard {
+   Toggle("保存字幕的原始音频", isOn: $keeps)
+    .padding(.horizontal, 12).padding(.vertical, 10).accessibilityIdentifier("settings.audio.keep")
+    .onChange(of: keeps) { _, on in HistoryStore.groupDefaults?.set(on, forKey: SessionAudio.keepsKey) }
+   DualDivider()
+   Picker("保留", selection: $days) {
+    ForEach([7, 30, 90, 365], id: \.self) { Text("\($0) 天").tag($0) }
+   }
+   .pickerStyle(.segmented).padding(.horizontal, 12).padding(.vertical, 10).accessibilityIdentifier("settings.audio.days")
+   .onChange(of: days) { _, value in HistoryStore.groupDefaults?.set(value, forKey: SessionAudio.daysKey); history.refresh() }
+   DualDivider()
+   Button(role: .destructive) { confirmClear = true } label: {
+    HStack {
+     Text("清空音频")
+     Spacer()
+     Text(ByteCountFormatter.string(fromByteCount: Int64(history.audioBytes), countStyle: .file)).foregroundStyle(DualTheme.muted)
+    }.padding(.horizontal, 12).padding(.vertical, 12).contentShape(Rectangle())
+   }
+   .buttonStyle(.plain).disabled(history.audioBytes == 0).accessibilityIdentifier("settings.audio.clear")
+   DualNote(text: "默认不保存。打开后，下一次录屏起音频和字幕存在一起，可在字幕记录里回放和导出；约 15 MB/小时。过期只删音频，文字保留。")
+  }
+  .confirmationDialog("清空所有已保存的音频？文字记录保留。", isPresented: $confirmClear, titleVisibility: .visible) {
+   Button("清空", role: .destructive) { history.clearAudio() }
+  }
+ }
+}
+
+/// Plays one session's audio.
+@available(iOS 26.0, *)
+struct SessionAudioPlayer: View {
+ let url: URL
+ @State private var player: AVAudioPlayer?
+ @State private var playing = false
+ @State private var position: Double = 0
+ private let tick = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+ var body: some View {
+  HStack(spacing: 12) {
+   Button {
+    guard let player else { return }
+    if player.isPlaying { player.pause() } else {
+     try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+     try? AVAudioSession.sharedInstance().setActive(true)
+     player.play()
+    }
+    playing = player.isPlaying
+   } label: { Image(systemName: playing ? "pause.fill" : "play.fill").font(.title3).frame(width: 32, height: 32) }
+    .buttonStyle(.plain).accessibilityIdentifier("history.audio.play").accessibilityLabel(playing ? "暂停" : "播放")
+   Slider(value: $position, in: 0...max(player?.duration ?? 1, 1)) { editing in
+    if !editing { player?.currentTime = position }
+   }.accessibilityIdentifier("history.audio.slider")
+   Text(HistoryEntry.clock(Int((player?.duration ?? 0) * 1000))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+  }
+  .onAppear { player = try? AVAudioPlayer(contentsOf: url); player?.prepareToPlay() }
+  .onDisappear { player?.stop() }
+  .onReceive(tick) { _ in
+   guard let player else { return }
+   if player.isPlaying { position = player.currentTime }
+   playing = player.isPlaying
+  }
+ }
+}
+
 // MARK: - History
 
 @available(iOS 26.0, *)
@@ -371,6 +447,9 @@ struct HistoryDetailView: View {
      ForEach(DisplayMode.allCases) { Text($0.title).tag($0) }
     }.pickerStyle(.segmented).accessibilityIdentifier("history.mode")
    }
+   if let audio = history.audioURL(entry) {
+    Section { SessionAudioPlayer(url: audio) }
+   }
    Section {
     ForEach(entry.rows) { row in
      VStack(alignment: .leading, spacing: 4) {
@@ -402,7 +481,7 @@ struct HistoryDetailView: View {
   }
   // Export files are written once per display mode, not on every body pass.
   .task(id: mode) {
-   exports = [history.exportFile(entry, mode: mode, srt: false), history.exportFile(entry, mode: mode, srt: true)].compactMap { $0 }
+   exports = [history.exportFile(entry, mode: mode, srt: false), history.exportFile(entry, mode: mode, srt: true), history.audioURL(entry)].compactMap { $0 }
   }
   .confirmationDialog("删除这条字幕记录？", isPresented: $confirmDelete, titleVisibility: .visible) {
    Button("删除", role: .destructive) { history.delete(entry); dismiss() }.accessibilityIdentifier("history.delete.confirm")

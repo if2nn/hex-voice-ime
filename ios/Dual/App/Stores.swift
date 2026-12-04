@@ -68,12 +68,47 @@ final class HistoryStore {
    do { try data.write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
    catch { lastError = "历史记录导入失败" }
   }
+  // Audio the extension kept: compressed into the app's copy once its session has ended.
+  for url in urls where url.pathExtension == "pcm" {
+   let id = url.deletingPathExtension().lastPathComponent
+   if gone.contains(id) { try? fm.removeItem(at: url); continue }
+   let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+   guard Date().timeIntervalSince(modified) > 5, !compressing.contains(id) else { continue }
+   compressing.insert(id)
+   let target = dir.appendingPathComponent(id + ".m4a")
+   Task.detached(priority: .utility) {
+    SessionAudio.compress(pcm: url, to: target)
+    await MainActor.run { self.compressing.remove(id); self.audioRevision += 1 }
+   }
+  }
+  SessionAudio.prune(in: dir, olderThan: SessionAudio.days(Self.groupDefaults))
+ }
+
+ private var compressing: Set<String> = []
+ /// Bumped when a session's audio becomes playable.
+ var audioRevision = 0
+ static var groupDefaults: UserDefaults? { SharedSigning.resolved.flatMap { UserDefaults(suiteName: $0.group) } }
+
+ /// The session's audio, if it was kept and hasn't been cleared.
+ func audioURL(_ entry: HistoryEntry) -> URL? {
+  _ = audioRevision
+  guard let url = directory?.appendingPathComponent(entry.id + ".m4a"), fm.fileExists(atPath: url.path) else { return nil }
+  return url
+ }
+ var audioBytes: Int { _ = audioRevision; return directory.map(SessionAudio.bytes) ?? 0 }
+ func clearAudio() {
+  if let dir = directory { SessionAudio.removeAll(in: dir) }
+  if let shared = Store.sessionsDirectory { SessionAudio.removeAll(in: shared) }
+  audioRevision += 1
  }
 
  func delete(_ entry: HistoryEntry) {
   var gone = deleted; gone.insert(entry.id); deleted = gone
   if let dir = directory { try? fm.removeItem(at: dir.appendingPathComponent(entry.id + ".json")) }
   if let shared = Store.sessionsDirectory { try? fm.removeItem(at: shared.appendingPathComponent(entry.id + ".json")) }
+  for dir in [directory, Store.sessionsDirectory].compactMap({ $0 }) {
+   for ext in ["m4a", "pcm"] { try? fm.removeItem(at: dir.appendingPathComponent(entry.id + "." + ext)) }
+  }
   entries.removeAll { $0.id == entry.id }
   Diagnostics.record("history.deleted")
  }

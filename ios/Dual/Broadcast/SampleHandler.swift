@@ -12,6 +12,7 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
  private var descriptor: PCMDescriptor?
  private var resampler: SpeechResampler?
  private var chunker = SpeechChunker()
+ private var audio: SessionAudioWriter?
  private var lastLevelReport = Date.distantPast
  private var consecutiveFailures = 0
  // client.queue only.
@@ -47,6 +48,9 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
   state.session = sessionID
   CaptureIPC.session(source: settings.languages.source, target: settings.languages.target, historyID: sessionID)
   _ = history.map(Store.writeHistory)
+  if SessionAudio.keeps(SharedSigning.resolved.flatMap { UserDefaults(suiteName: $0.group) }), let dir = Store.sessionsDirectory {
+   audio = SessionAudioWriter(url: dir.appendingPathComponent(sessionID + ".pcm"))
+  }
 
   client.onEvent = { event, code, domain in CaptureIPC.event(event, code: code, domain: domain) }
   client.onMessage = { [weak self] obj in
@@ -174,6 +178,7 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
     lastLevelReport = Date()
     CaptureIPC.audioLevel(peakDB: SpeechChunker.dbfs(peak))
    }
+   audio?.append(chunk)
    client.send(chunk, voiced: peak > 300)
   }
  }
