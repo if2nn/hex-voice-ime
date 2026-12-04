@@ -55,6 +55,7 @@ nonisolated struct CloudSettings: @unchecked Sendable {
         static let modelKey = "cloud.llm.key"
         static let modelName = "cloud.llm.model"
         static let polishPrompt = "cloud.llm.polishPrompt"
+        static let polishLevel = "cloud.llm.polishLevel"
         static let translatePrompt = "cloud.llm.translatePrompt"
         static let autoPolish = "cloud.llm.autoPolish"
         static let translationProvider = "cloud.translation.provider"
@@ -73,16 +74,7 @@ nonisolated struct CloudSettings: @unchecked Sendable {
     static let defaultLanguageHints = "zh, en"
     static let defaultAudioDays = 7
 
-    static let defaultPolishPrompt = """
-    You clean up dictated text. Fix recognition mistakes, punctuation and obvious slips, remove \
-    filler words and repetitions, and keep the speaker's meaning, tone and languages exactly \
-    (mixed Chinese and English stays mixed). Do not add, answer or explain anything. \
-    Reply with the cleaned text only.
-    """
-    static let defaultTranslatePrompt = """
-    Translate the user's text into {language}. Keep names, code and product terms as they are. \
-    If the text is already in {language}, return it unchanged. Reply with the translation only.
-    """
+    static let defaultTranslatePrompt = CloudPrompts.translate
 
     private let defaults: UserDefaults?
 
@@ -184,9 +176,17 @@ nonisolated struct CloudSettings: @unchecked Sendable {
 
     var hasLanguageModel: Bool { !modelName.isEmpty }
 
+    /// How much Polish may change; Standard until chosen.
+    var polishLevel: CloudPrompts.PolishLevel {
+        get { CloudPrompts.PolishLevel(rawValue: string(Key.polishLevel)) ?? .standard }
+        nonmutating set { set(newValue.rawValue, Key.polishLevel) }
+    }
+
+    /// Polish's system prompt: your own, or the chosen level's while yours is empty. The
+    /// dictation reaches it between `<transcript>` tags.
     var polishPrompt: String {
-        get { string(Key.polishPrompt, default: Self.defaultPolishPrompt) }
-        nonmutating set { set(newValue == Self.defaultPolishPrompt ? "" : newValue, Key.polishPrompt) }
+        get { string(Key.polishPrompt, default: CloudPrompts.polish(polishLevel)) }
+        nonmutating set { set(newValue == CloudPrompts.polish(polishLevel) ? "" : newValue, Key.polishPrompt) }
     }
 
     /// `{language}` stands for the target's English name.

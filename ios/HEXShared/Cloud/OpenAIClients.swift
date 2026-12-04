@@ -136,16 +136,20 @@ nonisolated enum LanguageModelClient {
         }
     }
 
-    static func body(model: String, system: String, text: String) -> [String: Any] {
-        [
+    /// Temperature 0: these are transforms of the text, and a warmer model drifts into
+    /// translating or answering it. `temperature` is left out for a model that refuses it.
+    static func body(model: String, system: String, text: String, temperature: Bool = true) -> [String: Any] {
+        var body: [String: Any] = [
             "model": model,
-            "temperature": 0.2,
+            "temperature": 0,
             "stream": false,
             "messages": [
                 ["role": "system", "content": system],
                 ["role": "user", "content": text],
             ],
         ]
+        if !temperature { body["temperature"] = nil }
+        return body
     }
 
     /// The reply's text: `choices[0].message.content`, as a string or as a list of text parts,
@@ -180,27 +184,33 @@ nonisolated enum LanguageModelClient {
         request.httpBody = try JSONSerialization.data(
             withJSONObject: body(model: configuration.model, system: system, text: text)
         )
-        let (data, response) = try await OpenAIEndpoint.session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        var (data, response) = try await OpenAIEndpoint.session.data(for: request)
+        var status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        // Some models take only their default temperature and say so with a 400.
+        if status == 400, String(data: data.prefix(2000), encoding: .utf8)?.contains("temperature") == true {
+            request.httpBody = try JSONSerialization.data(
+                withJSONObject: body(model: configuration.model, system: system, text: text, temperature: false)
+            )
+            (data, response) = try await OpenAIEndpoint.session.data(for: request)
+            status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        }
         guard (200..<300).contains(status) else { throw CloudError.http(status, body: data) }
-        return try parse(data)
+        return CloudPrompts.unwrapped(try parse(data))
     }
 
     static func polish(_ text: String, settings: CloudSettings = CloudSettings()) async throws -> String {
-        try await complete(system: settings.polishPrompt, text: text, configuration: Configuration(settings: settings))
+        try await complete(
+            system: settings.polishPrompt,
+            text: CloudPrompts.transcript(text),
+            configuration: Configuration(settings: settings)
+        )
     }
-
-    static let editPrompt = """
-    You edit text by spoken instruction. The user's message has the text between <text> tags and \
-    the instruction between <instruction> tags. Apply the instruction to the text, change nothing \
-    else, and reply with the whole revised text only, without the tags.
-    """
 
     /// `text` changed as `instruction` (what the person said) asks.
     static func edit(_ text: String, instruction: String, settings: CloudSettings = CloudSettings()) async throws -> String {
         try await complete(
-            system: editPrompt,
-            text: "<text>\n\(text)\n</text>\n<instruction>\n\(instruction)\n</instruction>",
+            system: CloudPrompts.edit,
+            text: CloudPrompts.draft(text, instruction: instruction),
             configuration: Configuration(settings: settings)
         )
     }
@@ -208,7 +218,7 @@ nonisolated enum LanguageModelClient {
     /// `target` is a BCP 47 code (`en`, `zh-TW`); the prompt names it in English.
     static func translate(_ text: String, to target: String, settings: CloudSettings = CloudSettings()) async throws -> String {
         let name = Locale(identifier: "en").localizedString(forIdentifier: target) ?? target
-        let system = settings.translatePrompt.replacingOccurrences(of: "{language}", with: "\(name) (\(target))")
+        let system = settings.translatePrompt.replacingOccurrences(of: "{target_language}", with: "\(name) (\(target))")
         return try await complete(system: system, text: text, configuration: Configuration(settings: settings))
     }
 }
