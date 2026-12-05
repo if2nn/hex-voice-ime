@@ -116,6 +116,10 @@ struct ClipboardSettingsPage: View {
             }
         }
         .onAppear { items = store.items() }
+        // Back from the keyboard (its Edit): what it kept meanwhile is here too.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            items = store.items()
+        }
         .sheet(item: $editing) { item in
             ClipboardItemEditor(item: item, groups: ClipboardStore.groups(in: items)) { text, name, group, pinned in
                 if pinned != item.pinned { store.setPinned(pinned, id: item.id) }

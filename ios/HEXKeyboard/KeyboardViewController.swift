@@ -345,7 +345,8 @@ final class KeyboardViewController: UIInputViewController {
         guard fullKeyboard == nil, barEmojiPanel == nil, nineKey == nil, let barTopConstraint else { return }
         let inset = barTopInset
         if barTopConstraint.constant != inset { barTopConstraint.constant = inset }
-        applyHeight(Self.barHeight + inset)
+        // The clipboard panel has a typing keyboard's height.
+        applyHeight((viewModel.showsClipboard && viewModel.isTall ? NineKeyView.keysHeight + Self.nineKeyBarHeight : Self.barHeight) + inset)
     }
 
     /// The keyboard's height. Set once before the first layout (the surface's own height), then
@@ -1350,11 +1351,7 @@ final class KeyboardViewController: UIInputViewController {
         guard fullKeyboard == nil, nineKey == nil, barEmojiPanel == nil else { return }
         let open = viewModel.showsClipboard
         if viewModel.isTall != open { viewModel.isTall = open }
-        if open {
-            applyHeight(NineKeyView.keysHeight + Self.nineKeyBarHeight + barTopInset)
-        } else {
-            applyBarInset()
-        }
+        applyBarInset()
     }
 
     /// The `UIPasteboard.changeCount` already in the clipboard panel's history.
