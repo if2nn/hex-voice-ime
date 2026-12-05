@@ -6,7 +6,7 @@ import Foundation
 nonisolated enum FeatureUsage: String, CaseIterable {
     case dictation, liveTyping, voiceEdit, clipboardPanel, clipboardInsert
     case nineKey, nineKeyDictation, voiceKeyboard, englishKeyboard, styleNative, stylePolished, styleNotes
-    case returnHeld, logo, jevRerank, jevWords
+    case returnHeld, logo, jevRerank, jevWords, clipboardRework
     case captions, meeting, journalExport, webhook
 
     var title: String {
@@ -24,6 +24,7 @@ nonisolated enum FeatureUsage: String, CaseIterable {
         case .stylePolished: "选「精修」"
         case .styleNotes: "选「笔记」"
         case .returnHeld: "长按回车"
+        case .clipboardRework: "剪贴板交给大模型"
         case .logo: "点 logo 打开 Hex"
         case .jevRerank: "Jev 候选重排"
         case .jevWords: "Jev 找词入词库"

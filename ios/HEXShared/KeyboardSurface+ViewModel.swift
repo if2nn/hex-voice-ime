@@ -412,7 +412,11 @@ final class KeyboardViewModel: ObservableObject {
     var onDeletePressBegan: (() -> Void)?
     /// The bar's clipboard button: the panel opens (and takes what was just copied) or closes.
     var onClipboardToggle: (() -> Void)?
-    var onClipboardInsert: ((ClipboardItem) -> Void)?
+    /// Text from the clipboard panel (an item, some of its words, another form of it) to type.
+    var onClipboardText: ((String) -> Void)?
+    var onClipboardEdit: ((ClipboardItem) -> Void)?
+    /// Nil where no language model is set up.
+    var onClipboardRework: ((String, ClipboardRework) async -> String?)?
     var onClipboardPin: ((ClipboardItem) -> Void)?
     var onClipboardRemove: ((ClipboardItem) -> Void)?
     /// The delete key swiped up: everything in the field goes.

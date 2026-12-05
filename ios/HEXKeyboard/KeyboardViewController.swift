@@ -166,6 +166,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         viewModel.showsClipboard = false
+        sizeBarForClipboard()
         takeClipboard()
         reportFullAccess(force: true)
         isRetired = false
@@ -836,6 +837,12 @@ final class KeyboardViewController: UIInputViewController {
             ])
             self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
         }
+        // A dictation takes the bar back from the clipboard panel, at the bar's own height.
+        clipboardWatch = viewModel.$stagePhase.receive(on: DispatchQueue.main).sink { [weak self] phase in
+            guard let self, phase != .idle, self.viewModel.showsClipboard, self.nineKey == nil, self.fullKeyboard == nil else { return }
+            self.viewModel.showsClipboard = false
+            self.sizeBarForClipboard()
+        }
         viewModel.onClipboardToggle = { [weak self] in
             guard let self else { return }
             if self.viewModel.showsClipboard {
@@ -846,12 +853,26 @@ final class KeyboardViewController: UIInputViewController {
                 self.viewModel.clipboardItems = ClipboardStore().items()
                 self.viewModel.showsClipboard = true
             }
+            self.sizeBarForClipboard()
         }
-        viewModel.onClipboardInsert = { [weak self] item in
+        viewModel.onClipboardText = { [weak self] text in
             FeatureUsage.clipboardInsert.count()
-            self?.textDocumentProxy.insertText(item.text)
+            self?.textDocumentProxy.insertText(text)
             self?.observeDictationEdits(fromKeys: true)
         }
+        viewModel.onClipboardEdit = { [weak self] _ in
+            guard let self else { return }
+            _ = ContainingAppOpener.open(KeyboardLaunchRequest.clipboard.url, from: self)
+        }
+        viewModel.onClipboardRework = CloudSettings().hasLanguageModel ? { text, rework in
+            FeatureUsage.clipboardRework.count()
+            let instruction = switch rework {
+            case .translate: "把这段文字翻译：原文是中文就译成英文，否则译成简体中文。只给出译文。"
+            case .summarize: "用原文的语言把这段文字总结成几句话。只给出总结。"
+            case .polish: "把这段文字改写得通顺、简洁，保留原意和语言。只给出改写后的文字。"
+            }
+            return try? await LanguageModelClient.edit(text, instruction: instruction)
+        } : nil
         viewModel.onClipboardPin = { [weak self] item in
             self?.viewModel.clipboardItems = ClipboardStore().setPinned(!item.pinned, id: item.id)
         }
@@ -1323,6 +1344,19 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - Clipboard
 
+    /// On the voice keyboard the clipboard panel has a typing keyboard's height, and the bar
+    /// its own again when the panel closes.
+    private func sizeBarForClipboard() {
+        guard fullKeyboard == nil, nineKey == nil, barEmojiPanel == nil else { return }
+        let open = viewModel.showsClipboard
+        if viewModel.isTall != open { viewModel.isTall = open }
+        if open {
+            applyHeight(NineKeyView.keysHeight + Self.nineKeyBarHeight + barTopInset)
+        } else {
+            applyBarInset()
+        }
+    }
+
     /// The `UIPasteboard.changeCount` already in the clipboard panel's history.
     private static let takenClipboardKey = "clipboard.takenChange"
 
@@ -1337,7 +1371,7 @@ final class KeyboardViewController: UIInputViewController {
         guard defaults?.object(forKey: Self.takenClipboardKey) as? Int != change else { return }
         defaults?.set(change, forKey: Self.takenClipboardKey)
         guard let text = KeyboardClipboardTracker.read(pasteboard) else { return }
-        ClipboardStore().add(text)
+        ClipboardStore().add(text, copied: true)
     }
 
     // MARK: - Clear all
@@ -1544,6 +1578,7 @@ final class KeyboardViewController: UIInputViewController {
     /// The bar's own row, which stays above the Chinese keyboard: 4 pt, the 40 pt bar, 2 pt.
     private static let nineKeyBarHeight: CGFloat = 46
     private var nineKeyWatch: AnyCancellable?
+    private var clipboardWatch: AnyCancellable?
     private var nineKeyTop: NSLayoutConstraint?
 
     /// The Chinese nine-key keyboard over the bar, as the emoji panel is. It stays the

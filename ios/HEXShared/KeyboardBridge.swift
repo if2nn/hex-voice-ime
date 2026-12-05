@@ -85,6 +85,8 @@ nonisolated enum KeyboardLaunchRequest: Equatable, Sendable {
     case pasteSettings
     /// Opens Hex at Home: the Hex key menu's Open Hex.
     case home
+    /// Opens Settings › Clipboard, where an item is changed, titled and grouped.
+    case clipboard
     case startSession(requestedAt: TimeInterval?)
     case startRecording(
         jobID: String,
@@ -116,6 +118,8 @@ nonisolated enum KeyboardLaunchRequest: Equatable, Sendable {
             self = .pasteSettings
         case "/home":
             self = .home
+        case "/clipboard":
+            self = .clipboard
         case "/start":
             self = .startSession(requestedAt: requestedAt)
         case "/record":
@@ -133,14 +137,14 @@ nonisolated enum KeyboardLaunchRequest: Equatable, Sendable {
     /// Opens a page of Hex, starting no session.
     var opensPage: Bool {
         switch self {
-        case .setup, .translationSettings, .pasteSettings, .home: true
+        case .setup, .translationSettings, .pasteSettings, .home, .clipboard: true
         case .startSession, .startRecording: false
         }
     }
 
     var requestedAt: TimeInterval? {
         switch self {
-        case .setup, .translationSettings, .pasteSettings, .home:
+        case .setup, .translationSettings, .pasteSettings, .home, .clipboard:
             nil
         case .startSession(let ts), .startRecording(_, let ts, _):
             ts
@@ -170,6 +174,9 @@ nonisolated enum KeyboardLaunchRequest: Equatable, Sendable {
 
         case .home:
             components.path = "/home"
+
+        case .clipboard:
+            components.path = "/clipboard"
 
         case .startSession(let requestedAt):
             components.path = "/start"

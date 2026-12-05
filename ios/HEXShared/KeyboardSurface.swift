@@ -1277,58 +1277,20 @@ struct KeyboardSurfaceView: View {
 
     /// Every other language Apple Speech has, in place of the keys; a tap picks it, which puts
     /// it on the switch.
-    /// The clipboard panel, in the bar's lower rows: a tap types an item, the pin keeps it at
-    /// the top until unpinned, ✕ removes it.
+    /// The clipboard panel, in the bar's lower rows (`ClipboardPanel`).
     private func clipboardPanel(palette p: KeyboardChromePalette) -> some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(spacing: 5) {
-                if model.clipboardItems.isEmpty {
-                    Text("Nothing copied yet. What you copy shows here when the keyboard opens.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(p.textMuted)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 28)
-                }
-                ForEach(model.clipboardItems) { item in
-                    HStack(spacing: 2) {
-                        Button {
-                            model.onKeyFeedback?()
-                            model.onClipboardInsert?(item)
-                        } label: {
-                            Text(item.text.trimmingCharacters(in: .whitespacesAndNewlines))
-                                .font(.system(size: 14))
-                                .foregroundStyle(p.textBase)
-                                .lineLimit(2)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.leading, 10)
-                                .padding(.vertical, 6)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        clipboardRowButton(item.pinned ? "pin.fill" : "pin", ink: item.pinned ? p.textBase : p.textMuted,
-                                           label: item.pinned ? "Unpin" : "Pin") { model.onClipboardPin?(item) }
-                        clipboardRowButton("xmark", ink: p.textMuted, label: "Remove") { model.onClipboardRemove?(item) }
-                    }
-                    .frame(minHeight: 34)
-                    .background(p.keyFill, in: RoundedRectangle(cornerRadius: HexTheme.controlRadius, style: .continuous))
-                }
-            }
-        }
-    }
-
-    private func clipboardRowButton(_ symbol: String, ink: Color, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button {
-            model.onKeyFeedback?()
-            action()
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(ink)
-                .frame(width: 32, height: 34)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        ClipboardPanel(
+            items: model.clipboardItems,
+            colors: ClipboardPanelColors(text: p.textBase, muted: p.textMuted, key: p.keyFill, chip: p.chipIdleFill, chipActive: p.chipActiveFill),
+            actions: ClipboardPanelActions(
+                insert: { model.onClipboardText?($0) },
+                pin: { model.onClipboardPin?($0) },
+                remove: { model.onClipboardRemove?($0) },
+                edit: { model.onClipboardEdit?($0) },
+                feedback: { model.onKeyFeedback?() },
+                rework: model.onClipboardRework
+            )
+        )
     }
 
     private func moreLanguagesGrid(palette p: KeyboardChromePalette) -> some View {

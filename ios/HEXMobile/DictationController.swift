@@ -609,7 +609,7 @@ final class DictationController {
         }
 
         switch request {
-        case .setup, .translationSettings, .pasteSettings, .home:
+        case .setup, .translationSettings, .pasteSettings, .home, .clipboard:
             break
 
         case .startSession:
