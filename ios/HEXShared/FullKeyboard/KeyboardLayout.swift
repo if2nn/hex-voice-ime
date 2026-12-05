@@ -1222,12 +1222,15 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
                 add(.hex, row: 3, x: spaceEnd - modW, w: modW, label: "hex")
                 spaceEnd -= modW + m.gap
             }
-            if ChineseKey.isShown, field == .text {
-                add(.chinese, row: 3, x: spaceEnd - modW, w: modW, label: "中")
-                spaceEnd -= modW + m.gap
-            }
             add(.space, row: 3, x: x, w: max(lw, spaceEnd - x), label: "space")
-            add(.returnKey, row: 3, x: returnStart, w: returnEnd - returnStart, label: "return")
+            // The Chinese key comes out of return, which is then as wide as the Chinese
+            // keyboard's: the key stands where that keyboard has its English key.
+            var returnX = returnStart
+            if ChineseKey.isShown, field == .text {
+                add(.chinese, row: 3, x: returnX, w: referenceW, label: "中")
+                returnX += pitch
+            }
+            add(.returnKey, row: 3, x: returnX, w: returnEnd - returnX, label: "return")
             if dismissW > 0 {
                 add(.dismiss, row: 3, x: right - dismissW, w: dismissW, label: "dismiss")
             }
