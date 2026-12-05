@@ -392,6 +392,8 @@ final class KeyboardViewController: UIInputViewController {
                 guard !Task.isCancelled, let self else { return }
                 guard self.isShown else { continue }
                 let now = self.textDocumentProxy.returnKeyType
+                // The face too, each time: a keyboard mounted before the field was read keeps a stale one.
+                self.fullKeyboard?.refreshReturnKey()
                 defer { last = now }
                 guard let last, last != now else { continue }
                 self.updateKeyboardTraits()
