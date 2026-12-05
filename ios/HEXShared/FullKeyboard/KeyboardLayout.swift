@@ -1209,7 +1209,12 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
                 add(.emoji, row: 3, x: x, w: referenceW, label: "emoji")
                 x += referenceW + m.gap
             }
-            var spaceEnd = returnStart - m.gap
+            // The Chinese key comes out of return, which is then as wide as the Chinese
+            // keyboard's, and stands where that keyboard has its English key (`NineKeyView`).
+            let chineseX = returnStart - 10
+            let chineseW: CGFloat = 46
+            let showsChinese = ChineseKey.isShown && field == .text
+            var spaceEnd = (showsChinese ? chineseX : returnStart) - m.gap
             if field == .webSearch {
                 spaceEnd -= pitch
                 add(.character("."), row: 3, x: spaceEnd + m.gap, w: referenceW, label: ".")
@@ -1223,12 +1228,10 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
                 spaceEnd -= modW + m.gap
             }
             add(.space, row: 3, x: x, w: max(lw, spaceEnd - x), label: "space")
-            // The Chinese key comes out of return, which is then as wide as the Chinese
-            // keyboard's: the key stands where that keyboard has its English key.
             var returnX = returnStart
-            if ChineseKey.isShown, field == .text {
-                add(.chinese, row: 3, x: returnX, w: referenceW, label: "中")
-                returnX += pitch
+            if showsChinese {
+                add(.chinese, row: 3, x: chineseX, w: chineseW, label: "中")
+                returnX = chineseX + chineseW + m.gap
             }
             add(.returnKey, row: 3, x: returnX, w: returnEnd - returnX, label: "return")
             if dismissW > 0 {

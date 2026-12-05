@@ -939,7 +939,8 @@ final class FullKeyboardView: UIView {
     }
 
     func refreshReturnKey() {
-        plane.returnStyle = ReturnKeyStyle(engine.target.returnKeyType)
+        let type = engine.target.returnKeyType
+        plane.returnStyle = ReturnKeyStyle(type == .send && !CloudSettings().returnSends ? .default : type)
         plane.returnIsEnabled = ReturnKeyStyle.isEnabled(
             automatically: engine.target.enablesReturnKeyAutomatically,
             hasText: engine.target.hasText

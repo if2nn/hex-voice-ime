@@ -21,6 +21,8 @@ extension FullKeyboardEngine {
         /// True once such a press slid onto a character key, so letting go back on the page
         /// key is a slide taken back rather than a tap.
         var hasSlid = false
+        /// When the finger went down: a held return does its other thing in a field that sends.
+        var began = ProcessInfo.processInfo.systemUptime
         /// True once a spacebar press is held `trackpadHoldDelay` (`holdSpace`).
         var isTrackpad = false
         /// True once a spacebar press slides before its hold (`holdSpace`) while it switches

@@ -820,7 +820,13 @@ final class FullKeyboardEngine {
                 autocorrect.decoderTaps = currentTokenTaps
                 _ = finishWord(ending: "")
             }
-            insert("\n", source: nil)
+            // In a field whose return sends, Settings › Keyboard picks what a tap does (send,
+            // or a line break the field keeps); a hold does the other, as on the other keyboards.
+            let sends = target.returnKeyType == .send
+            let held = sends && ProcessInfo.processInfo.systemUptime - touch.began >= 0.45
+            let breaksLine = sends && CloudSettings().returnSends == held
+            if held { FeatureUsage.returnHeld.count() }
+            insert(breaksLine ? CloudSettings.lineBreakInSendingField : "\n", source: nil)
             typingLog?.context("return")
         case .layerSwitch:
             layerSwitchEnded(touch, at: point)
