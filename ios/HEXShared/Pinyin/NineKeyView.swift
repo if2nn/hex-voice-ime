@@ -118,7 +118,7 @@ struct NineKeyView: View {
             .padding(.bottom, 4)
             }
         }
-        .frame(height: Self.keysHeight + (model.isComposing ? Self.rowHeight : 0))
+        .frame(height: Self.keysHeight + Self.stripHeight)
     }
 
     // MARK: 26 letters

@@ -1173,6 +1173,10 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
                 add(.hex, row: 3, x: kColumn, w: returnStart - m.gap - kColumn, label: "hex")
                 spaceEnd = kColumn - m.gap
             }
+            if ChineseKey.isShown {
+                add(.chinese, row: 3, x: spaceEnd - referenceW, w: referenceW, label: "中")
+                spaceEnd -= referenceW + m.gap
+            }
             add(.space, row: 3, x: spaceStart, w: max(lw, spaceEnd - spaceStart), label: "space")
             add(.returnKey, row: 3, x: returnStart, w: right - returnStart, label: "return")
         } else if field == .text || field == .webSearch && m.bottomRowReturnColumn == nil,
@@ -1216,6 +1220,10 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
             }
             if placement == .rightOfSpace {
                 add(.hex, row: 3, x: spaceEnd - modW, w: modW, label: "hex")
+                spaceEnd -= modW + m.gap
+            }
+            if ChineseKey.isShown, field == .text {
+                add(.chinese, row: 3, x: spaceEnd - modW, w: modW, label: "中")
                 spaceEnd -= modW + m.gap
             }
             add(.space, row: 3, x: x, w: max(lw, spaceEnd - x), label: "space")
