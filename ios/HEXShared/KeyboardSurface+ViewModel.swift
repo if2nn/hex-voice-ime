@@ -349,6 +349,8 @@ final class KeyboardViewModel: ObservableObject {
     /// The surface stands at a typing keyboard's height (the Chinese keyboard is the keyboard):
     /// while its keys step aside for a dictation or the clipboard, the bar fills that height.
     @Published var isTall = false
+    /// Tall only for the voice keyboard's clipboard panel: no typing keyboard is under it.
+    @Published var tallForClipboard = false
     /// Candidates are in the bar's row.
     @Published var topBarCovered = false
     @Published var clipboardItems: [ClipboardItem] = []

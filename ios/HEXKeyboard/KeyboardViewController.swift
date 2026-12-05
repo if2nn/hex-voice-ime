@@ -840,7 +840,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         // A dictation takes the bar back from the clipboard panel, at the bar's own height.
         clipboardWatch = viewModel.$stagePhase.receive(on: DispatchQueue.main).sink { [weak self] phase in
-            guard let self, phase != .idle, self.viewModel.showsClipboard, self.nineKey == nil, self.fullKeyboard == nil else { return }
+            guard let self, phase != .idle, phase != .failed, self.viewModel.showsClipboard, self.nineKey == nil, self.fullKeyboard == nil else { return }
             self.viewModel.showsClipboard = false
             self.sizeBarForClipboard()
         }
@@ -893,6 +893,10 @@ final class KeyboardViewController: UIInputViewController {
         viewModel.onEmojiTap = { [weak self] in self?.openBarEmojiPanel() }
         viewModel.onKeyboardChange = { [weak self] kind in
             guard let self else { return }
+            if self.viewModel.tallForClipboard {
+                self.viewModel.showsClipboard = false
+                self.sizeBarForClipboard()
+            }
             // From the voice keyboard: the typing keyboard as it was left, Chinese or English.
             let english = UserDefaults(suiteName: KeyboardBridge.appGroup)?.bool(forKey: Self.typingEnglishKey) == true
             self.change(to: kind == .voice ? .voice : (self.nineKey == nil && self.fullKeyboard == nil && english ? .english : kind))
@@ -1351,6 +1355,7 @@ final class KeyboardViewController: UIInputViewController {
         guard fullKeyboard == nil, nineKey == nil, barEmojiPanel == nil else { return }
         let open = viewModel.showsClipboard
         if viewModel.isTall != open { viewModel.isTall = open }
+        if viewModel.tallForClipboard != open { viewModel.tallForClipboard = open }
         applyBarInset()
     }
 
