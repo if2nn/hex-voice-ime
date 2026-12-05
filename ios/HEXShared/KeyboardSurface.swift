@@ -726,7 +726,7 @@ struct KeyboardSurfaceView: View {
                 .accessibilityLabel("Working")
         } else {
             // Over the Chinese keyboard the Dictate button is covered: the same action sits here.
-            if model.isTall, !model.tallForClipboard {
+            if model.isTall {
                 reworkButton("mic.fill", label: String(localized: "Dictate"), id: "bar-dictate", palette: p) { model.onLocalDictateTap?() }
             }
             reworkButton("sparkles", label: String(localized: "Edit by voice"), id: "bar-voice-edit", palette: p) { model.onVoiceEdit?() }

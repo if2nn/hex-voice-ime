@@ -1357,6 +1357,19 @@ final class KeyboardViewController: UIInputViewController {
         if viewModel.isTall != open { viewModel.isTall = open }
         if viewModel.tallForClipboard != open { viewModel.tallForClipboard = open }
         applyBarInset()
+        // iOS now and then keeps the old height though the constraint changed: ask again.
+        for delay in [0.15, 0.6] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.viewModel.tallForClipboard, let wanted = self.heightConstraint?.constant,
+                      abs(self.view.bounds.height - wanted) > 1 else { return }
+                self.typingLog?.ui("clipboard_height_retry")
+                self.heightConstraint?.isActive = false
+                self.heightConstraint = nil
+                self.applyBarInset()
+                self.view.setNeedsLayout()
+                self.view.superview?.setNeedsLayout()
+            }
+        }
     }
 
     /// The `UIPasteboard.changeCount` already in the clipboard panel's history.
