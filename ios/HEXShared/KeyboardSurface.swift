@@ -742,35 +742,12 @@ struct KeyboardSurfaceView: View {
                     model.onKeyboardChange?(.voice)
                 }
             } else {
-                keyboardButton("中", label: String(localized: "Chinese keyboard"), id: "bar-keyboard-chinese", palette: p) {
+                // One typing keyboard, Chinese and English in it: it opens as it was left.
+                reworkButton("keyboard", label: String(localized: "Typing keyboard"), id: "bar-keyboard-typing", palette: p) {
                     model.onKeyboardChange?(.chinese)
-                }
-                keyboardButton("英", label: String(localized: "English keyboard"), id: "bar-keyboard-english", palette: p) {
-                    model.onKeyboardChange?(.english)
                 }
             }
         }
-    }
-
-    private func keyboardButton(
-        _ title: String,
-        label: String,
-        id: String,
-        palette p: KeyboardChromePalette,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button {
-            model.onKeyFeedback?()
-            action()
-        } label: {
-            Text(verbatim: title)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(p.textMuted)
-                .frame(width: 30, height: 26)
-        }
-        .buttonStyle(TopBarTriggerButtonStyle(palette: p))
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(id)
     }
 
     private func reworkButton(

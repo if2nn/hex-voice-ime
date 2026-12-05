@@ -20,7 +20,7 @@ final class KeyboardViewController: UIInputViewController {
     /// the index it reads (kept while the keyboard runs, as the full keyboard's).
     private var barEmojiPanel: EmojiPanelView?
     private var barEmojiLibrary: EmojiLibrary?
-    private var nineKey: UIHostingController<NineKeyView>?
+    private var nineKey: NineKeyHost?
     private var nineKeyModel: NineKeyModel?
     private var switchKeys: [UIButton] = []
     private var heightConstraint: NSLayoutConstraint?
@@ -867,7 +867,12 @@ final class KeyboardViewController: UIInputViewController {
             self?.observeDictationEdits(fromKeys: true)
         }
         viewModel.onEmojiTap = { [weak self] in self?.openBarEmojiPanel() }
-        viewModel.onKeyboardChange = { [weak self] kind in self?.change(to: kind) }
+        viewModel.onKeyboardChange = { [weak self] kind in
+            guard let self else { return }
+            // From the voice keyboard: the typing keyboard as it was left, Chinese or English.
+            let english = UserDefaults(suiteName: KeyboardBridge.appGroup)?.bool(forKey: Self.typingEnglishKey) == true
+            self.change(to: kind == .voice ? .voice : (self.nineKey == nil && self.fullKeyboard == nil && english ? .english : kind))
+        }
         viewModel.onDeletePressBegan = { [weak self] in self?.keyDeleted = "" }
         viewModel.onDelete = { [weak self] in
             if let self, let log = self.typingLog {
@@ -945,6 +950,7 @@ final class KeyboardViewController: UIInputViewController {
         let mounted: UIView
         var topInset: CGFloat = 0
         if wantsFull {
+            ChineseKey.isShown = hasFullAccess
             let keyboard = FullKeyboardView(
                 model: viewModel,
                 target: DocumentProxyTextTarget { [weak self] in self?.textDocumentProxy }
@@ -958,6 +964,7 @@ final class KeyboardViewController: UIInputViewController {
                 self?.allowsKeyHaptics ?? false
             }
             keyboard.onTextEdit = { [weak self] in self?.observeDictationEdits(fromKeys: true) }
+            keyboard.onChineseKey = { [weak self] in self?.change(to: .chinese) }
             keyboard.onDeleteWillBegin = { [weak self] in
                 guard let self else { return false }
                 // Only while the field is still as the clear left it: after new text, delete deletes.
@@ -1579,14 +1586,16 @@ final class KeyboardViewController: UIInputViewController {
                 }
             }
         }
-        let host = UIHostingController(rootView: nineKeyView(model))
+        let host = NineKeyHost(rootView: nineKeyView(model))
+        host.passesTop = { [weak model] in model?.isComposing == true ? 0 : Self.nineKeyBarHeight }
         host.view.backgroundColor = .clear
         host.view.translatesAutoresizingMaskIntoConstraints = false
         addChild(host)
         (view as? KeyboardInputView)?.noteHexSubview(host.view)
         view.insertSubview(host.view, aboveSubview: surface)
-        // Under the bar's row; over it while candidates are in that row.
-        let top = host.view.topAnchor.constraint(equalTo: surface.topAnchor, constant: Self.nineKeyBarHeight)
+        // Over the bar's row too, which shows through (and takes its touches) until
+        // candidates are in that row: the keys never move.
+        let top = host.view.topAnchor.constraint(equalTo: surface.topAnchor)
         NSLayoutConstraint.activate([
             host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -1622,8 +1631,6 @@ final class KeyboardViewController: UIInputViewController {
         if viewModel.bodyCovered == busy { viewModel.bodyCovered = !busy }
         let composing = model.isComposing && !busy
         if viewModel.topBarCovered != composing { viewModel.topBarCovered = composing }
-        let constant = composing ? 0 : Self.nineKeyBarHeight
-        if nineKeyTop?.constant != constant { nineKeyTop?.constant = constant }
     }
 
     private func nineKeyView(_ model: NineKeyModel) -> NineKeyView {
@@ -1696,11 +1703,14 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Replaces the keyboard with another of the three, whole and at its own height. Not
     /// while a dictation is running: that finishes on the keyboard it began on.
+    private static let typingEnglishKey = "typing.english"
+
     private func change(to kind: HexKeyboardKind) {
         guard ![.starting, .recording, .transcribing].contains(viewModel.stagePhase) else { return }
         viewModel.showsClipboard = false
         viewModel.activeTray = .none
         UserDefaults(suiteName: KeyboardBridge.appGroup)?.set(kind == .chinese, forKey: Self.nineKeyOpenKey)
+        if kind != .voice { UserDefaults(suiteName: KeyboardBridge.appGroup)?.set(kind == .english, forKey: Self.typingEnglishKey) }
         FullKeyboardSettings().isEnabled = kind == .english
         typingLog?.ui("keyboard_\(kind.rawValue)")
         switch kind {
@@ -1749,10 +1759,10 @@ final class KeyboardViewController: UIInputViewController {
             ])
             return button
         }
-        fullKeyboard?.stripLeadingReserve = max(0, 74 - (fullKeyboard?.stripView.frame.minX ?? 0))
+        // Chinese is this keyboard's own key, right of space; the voice keyboard is the other keyboard.
+        fullKeyboard?.stripLeadingReserve = max(0, 40 - (fullKeyboard?.stripView.frame.minX ?? 0))
         switchKeys = [
-            key("中", symbol: nil, label: "中文九宫格", id: "full-keyboard-chinese", leading: 6, to: .chinese),
-            key(nil, symbol: "waveform", label: "语音键盘", id: "full-keyboard-voice", leading: 40, to: .voice),
+            key(nil, symbol: "waveform", label: "语音键盘", id: "full-keyboard-voice", leading: 6, to: .voice),
         ]
     }
 
@@ -2043,5 +2053,36 @@ final class KeyboardViewController: UIInputViewController {
             animated: true
         )
         bridge.send(.cancel, jobID: jobID, style: viewModel.style, sentAt: now)
+    }
+}
+
+/// The Chinese keyboard's host. Its top row is the bar's until candidates are in it: touches
+/// there go through to the bar under it.
+final class NineKeyHost: UIHostingController<NineKeyView> {
+    var passesTop: () -> CGFloat = { 0 }
+
+    override func loadView() {
+        super.loadView()
+        let hosted = view!
+        hosted.backgroundColor = .clear
+        let through = NineKeyThroughView()
+        through.passesTop = { [weak self] in self?.passesTop() ?? 0 }
+        hosted.translatesAutoresizingMaskIntoConstraints = true
+        hosted.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        through.addSubview(hosted)
+        view = through
+    }
+}
+
+private final class NineKeyThroughView: UIView {
+    var passesTop: () -> CGFloat = { 0 }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        subviews.first?.frame = bounds
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        point.y < passesTop() ? nil : super.hitTest(point, with: event)
     }
 }

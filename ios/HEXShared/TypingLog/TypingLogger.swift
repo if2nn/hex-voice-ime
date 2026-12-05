@@ -476,6 +476,7 @@ final class TypingLogger {
         case .globe: "globe"
         case .emoji: "emoji"
         case .dismiss: "dismiss"
+        case .chinese: "chinese"
         }
     }
 

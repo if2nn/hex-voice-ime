@@ -31,6 +31,7 @@ final class FullKeyboardView: UIView {
     /// Undo dictation took the last dictation back.
     var onUndoDictation: (() -> Void)?
     /// Delete, swiped up: the same clear and Undo as the dictation bar's delete key.
+    var onChineseKey: (() -> Void)?
     var onDeleteWillBegin: (() -> Bool)?
     var onDeleteClear: (() -> Void)?
     /// The return key is about to type its line break.
@@ -312,6 +313,7 @@ final class FullKeyboardView: UIView {
         }
         engine.onEmojiKey = { [weak self] in self?.emojiKeyTapped() }
         engine.onDismissKey = { [weak self] in self?.hostController?.dismissKeyboard() }
+        engine.onChineseKey = { [weak self] in self?.onChineseKey?() }
         engine.onLanguageSwipe = { [weak self] step in self?.switchLanguage(by: step) }
         routedTarget.onSearchReturn = { [weak self] in self?.endEmojiSearch() }
 

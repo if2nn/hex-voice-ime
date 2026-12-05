@@ -8156,6 +8156,16 @@
           }
         }
       }
+    },
+    "Typing keyboard" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打字键盘"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

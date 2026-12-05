@@ -250,6 +250,11 @@ final class KeyboardKeyPlaneView: UIView {
                 context.fillKeycap(frame, fill: fill, shadow: palette.keyShadow, radius: radius)
                 guard showGlyphs() else { continue }
                 drawEmojiFace(in: labelFrame, diameter: isLandscape ? 18 : 19, context: context, keyFill: fill)
+            case .chinese:
+                let lit = pressed.contains(.chinese)
+                context.fillKeycap(frame, fill: lit ? palette.functionHeldFill : palette.functionFill, shadow: palette.keyShadow, radius: radius)
+                guard showGlyphs() else { continue }
+                drawText(key.label, in: labelFrame, font: .systemFont(ofSize: 16, weight: .regular), color: palette.keyText, yOffset: 0)
             case .dismiss:
                 let lit = pressed.contains(.dismiss)
                 context.fillKeycap(frame, fill: lit ? palette.functionHeldFill : palette.keyFill, shadow: palette.keyShadow, radius: radius)
@@ -727,7 +732,7 @@ final class KeyboardKeyPlaneView: UIView {
         case .delete:
             let repeated = CACurrentMediaTime() - deleteStartedAt >= FullKeyboardEngine.repeatDelay
             return repeated || deleteSwipe?.touchID == id && deleteSwipe?.isActive == true ? nil : .delete
-        case .space, .returnKey, .globe, .emoji, .dismiss:
+        case .space, .returnKey, .globe, .emoji, .dismiss, .chinese:
             return touch.key.kind
         default:
             return nil

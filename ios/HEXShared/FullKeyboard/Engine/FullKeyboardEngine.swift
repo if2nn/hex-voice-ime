@@ -220,6 +220,7 @@ final class FullKeyboardEngine {
     var onEmojiKey: (() -> Void)?
     /// The iPad's hide-keyboard key was let go on.
     var onDismissKey: (() -> Void)?
+    var onChineseKey: (() -> Void)?
     /// Called when a swipe along the space bar switches language: 1 for the next (a swipe
     /// to the left), -1 for the one before.
     var onLanguageSwipe: ((Int) -> Void)?
@@ -551,7 +552,7 @@ final class FullKeyboardEngine {
             if next == .letters { shift.reset() }
             rebuildLayout(cause: "layer_key")
             if next == .letters { refreshAutoCapitalization() }
-        case .character, .space, .returnKey, .hex, .globe, .emoji, .dismiss:
+        case .character, .space, .returnKey, .hex, .globe, .emoji, .dismiss, .chinese:
             break
         }
         touches[id] = touch
@@ -827,6 +828,8 @@ final class FullKeyboardEngine {
             onEmojiKey?()
         case .dismiss:
             onDismissKey?()
+        case .chinese:
+            onChineseKey?()
         case .delete, .hex, .globe:
             break
         }

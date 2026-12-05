@@ -25,6 +25,13 @@ nonisolated enum KeyKind: Equatable, Hashable, Sendable {
     case emoji
     /// Hides the keyboard, as Apple's iPad keyboard's bottom-right key does (docked iPad only).
     case dismiss
+    /// To the Chinese keyboard: where the Chinese keyboard has its English key, right of space.
+    case chinese
+}
+
+nonisolated enum ChineseKey {
+    /// Whether the English keyboard has the key (the Chinese keyboard needs Full Access).
+    nonisolated(unsafe) static var isShown = false
 }
 
 nonisolated struct KeyboardKey: Equatable, Sendable {
@@ -1129,6 +1136,9 @@ nonisolated struct KeyboardLayout: Equatable, Sendable {
             leading.append((.hex, functionW, "hex"))
         }
         var trailing = field.keysRightOfSpace(width: referenceW)
+        if ChineseKey.isShown, field == .text {
+            trailing.insert((.chinese, modW, "中"), at: 0)
+        }
         if placement == .rightOfSpace {
             trailing.append((.hex, modW, "hex"))
         }

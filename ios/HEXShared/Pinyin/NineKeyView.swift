@@ -41,7 +41,9 @@ struct NineKeyView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.isComposing { strip }
+            // Always its height, so the keys never move: empty (and let through to the bar's
+            // row under it) until something is being typed.
+            if model.isComposing { strip } else { Color.clear.frame(height: Self.stripHeight).allowsHitTesting(false) }
             if model.keys == .letters { letterKeys } else {
             HStack(spacing: Self.gap) {
                 side
@@ -58,13 +60,12 @@ struct NineKeyView: View {
                         .frame(width: Self.smallKey)
                         functionButton("全拼", label: "全拼键盘", id: "ninekey-letters") { onKeysToggle() }
                             .frame(width: Self.smallKey)
-                        Button {
+                        KeyDown {
                             onFeedback()
                             if model.isComposing { model.pickFirst() } else { model.enter(model.showsNumbers ? "0" : " ") }
                         } label: {
                             keyFace(model.showsNumbers && !model.isComposing ? "0" : (model.isComposing ? "选定" : "空格"), fill: key, size: 15)
                         }
-                        .buttonStyle(NineKeyPress())
                         .accessibilityLabel(model.isComposing ? "选定" : "空格")
                         .accessibilityIdentifier("ninekey-space")
                         functionButton("英", label: "英文键盘", id: "ninekey-english") { onEnglish() }
@@ -173,13 +174,12 @@ struct NineKeyView: View {
                     if model.isComposing { model.clear() } else { model.enter("，") }
                 }
                 .frame(width: 40)
-                Button {
+                KeyDown {
                     onFeedback()
                     if model.isComposing { model.pickFirst() } else { model.enter(" ") }
                 } label: {
                     keyFace(model.isComposing ? "选定" : "空格", fill: key, size: 15)
                 }
-                .buttonStyle(NineKeyPress())
                 .accessibilityLabel(model.isComposing ? "选定" : "空格")
                 .accessibilityIdentifier("ninekey-space")
                 functionButton("。", label: "句号", id: "ninekey-period") { model.enter("。") }
@@ -210,14 +210,13 @@ struct NineKeyView: View {
     }
 
     private func letterKey(_ title: String, action: (() -> Void)? = nil) -> some View {
-        Button {
+        KeyDown {
             onFeedback()
             action?()
         } label: {
             keyFace(title, fill: key, size: 20)
                 .shadow(color: .black.opacity(isDark ? 0 : 0.18), radius: 0, y: 1)
         }
-        .buttonStyle(NineKeyPress())
         .accessibilityLabel(title)
         .accessibilityIdentifier("ninekey-\(title)")
     }
@@ -316,7 +315,7 @@ struct NineKeyView: View {
 
     private func pad(_ index: Int) -> some View {
         let digit = index + 1
-        return Button {
+        return KeyDown {
             onFeedback()
             if model.showsNumbers { model.enter(String(digit)) } else { model.type(UInt8(digit)) }
         } label: {
@@ -332,7 +331,6 @@ struct NineKeyView: View {
                 .shadow(color: .black.opacity(isDark ? 0 : 0.18), radius: 0, y: 1)
             }
         }
-        .buttonStyle(NineKeyPress())
         .accessibilityLabel(model.showsNumbers ? String(digit) : "\(digit) \(Self.letters[index])")
         .accessibilityIdentifier("ninekey-\(digit)")
     }
@@ -340,13 +338,12 @@ struct NineKeyView: View {
     private func functionButton(
         _ title: String? = nil, symbol: String? = nil, label: String, id: String = "", action: @escaping () -> Void
     ) -> some View {
-        Button {
+        KeyDown {
             onFeedback()
             action()
         } label: {
             if let symbol { keyFace(symbol: symbol, fill: functionKey) } else { keyFace(title ?? "", fill: functionKey, size: 15) }
         }
-        .buttonStyle(NineKeyPress())
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
     }
@@ -367,6 +364,48 @@ struct NineKeyView: View {
             .foregroundStyle(text)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+}
+
+/// A key that types when the finger lands, as a keyboard's keys do, and takes its press while
+/// other keys are still held: a SwiftUI button waits for the lift and drops a second thumb.
+private struct KeyDown<Label: View>: View {
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+    @State private var pressed = false
+
+    var body: some View {
+        label()
+            .opacity(pressed ? 0.55 : 1)
+            .overlay(KeyDownTouch(pressed: $pressed, action: action))
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
+    }
+}
+
+private struct KeyDownTouch: UIViewRepresentable {
+    @Binding var pressed: Bool
+    let action: () -> Void
+
+    func makeUIView(context: Context) -> Pad { Pad() }
+
+    func updateUIView(_ view: Pad, context: Context) {
+        view.onDown = action
+        view.onPress = { pressed = $0 }
+    }
+
+    final class Pad: UIView {
+        var onDown: () -> Void = {}
+        var onPress: (Bool) -> Void = { _ in }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            onPress(true)
+            onDown()
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { onPress(false) }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { onPress(false) }
     }
 }
 
