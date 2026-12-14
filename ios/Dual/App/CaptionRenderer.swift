@@ -6,7 +6,7 @@ import CoreVideo
 ///
 /// Preview 3 used non-IOSurface 32ARGB buffers, which a device video layer may
 /// accept for enqueue yet never present (readyForDisplay stayed 0).
-/// The PiP canvas is always opaque black (system PiP windows cannot be transparent).
+/// The PiP canvas is opaque; its background is part of the rendered frame.
 ///
 /// Preview 5 sharpness changes (Ian: preview 4 text was very blurry at 1280×404):
 /// - layout in points on a 480 pt-wide canvas (`CaptionCanvas`: the classic
@@ -124,7 +124,9 @@ final class CaptionRenderer {
    bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(pixel),
    space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
-  context.setFillColor(UIColor.black.cgColor)
+  let rgb = s.theme.background
+  context.setFillColor(UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                              blue: CGFloat(rgb & 255) / 255, alpha: 1).cgColor)
   context.fill(CGRect(x: 0, y: 0, width: canvas.pixelWidth, height: canvas.pixelHeight))
   context.setAllowsAntialiasing(true); context.setShouldAntialias(true)
   context.setAllowsFontSubpixelPositioning(true); context.setShouldSubpixelPositionFonts(true)
@@ -152,10 +154,8 @@ final class CaptionRenderer {
             .paragraphStyle: Self.paragraph(lineHeight: lh)], lh)
   }
   struct Block { var text: String; var live: String; var attributes: [NSAttributedString.Key: Any]; var lineHeight: CGFloat }
-  let (oAttrs, oLH) = settings.display == .originalOnly
-   ? attrs(type.secondaryPoints, weight: .semibold, s.originalColor)
-   : attrs(type.secondaryPoints, weight: .medium, s.originalColor)
-  let (tAttrs, tLH) = attrs(type.mainPoints, weight: .semibold, s.translationColor)
+  let (oAttrs, oLH) = attrs(type.secondaryPoints, weight: s.originalWeight?.ui ?? (settings.display == .originalOnly ? .semibold : .medium), s.originalColor)
+  let (tAttrs, tLH) = attrs(type.mainPoints, weight: s.translationWeight?.ui ?? .semibold, s.translationColor)
   let original = Block(text: content.original, live: content.originalLive, attributes: oAttrs, lineHeight: oLH)
   let translated = Block(text: content.translated, live: content.translatedLive, attributes: tAttrs, lineHeight: tLH)
   let blocks: [Block]
@@ -194,7 +194,7 @@ final class CaptionRenderer {
    let footnote = shown > 0
    let (nAttrs, nLH) = attrs(type.noticePoints, weight: .medium, s.translationColor)
    var noticeAttrs = nAttrs
-   noticeAttrs[.foregroundColor] = UIColor(white: footnote ? 0.6 : 0.82, alpha: 1)
+   noticeAttrs[.foregroundColor] = s.theme.light ? Self.uiColor(.slate) : UIColor(white: footnote ? 0.75 : 0.92, alpha: 1)
    let rect = footnote
     ? CGRect(x: x, y: H - pad - CGFloat(type.noticeHeight) + 2, width: width, height: nLH)
     : CGRect(x: x, y: ((H - nLH * 2) / 2).rounded(), width: width, height: nLH * 2)
@@ -209,5 +209,16 @@ final class CaptionRenderer {
   }
   #endif
   return pixel
+ }
+}
+
+extension CaptionWeight {
+ var ui: UIFont.Weight {
+  switch self {
+  case .regular: .regular
+  case .medium: .medium
+  case .semibold: .semibold
+  case .bold: .bold
+  }
  }
 }

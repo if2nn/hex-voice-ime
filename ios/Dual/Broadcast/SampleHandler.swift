@@ -13,6 +13,7 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
  private var resampler: SpeechResampler?
  private var chunker = SpeechChunker()
  private var audio: SessionAudioWriter?
+ private var recordedBytes = 0
  private var lastLevelReport = Date.distantPast
  private var consecutiveFailures = 0
  // client.queue only.
@@ -21,6 +22,7 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
  private var state = Caption()
  private var seq = 0
  private var offset = 0
+ private var sentBytes = 0
  private var began = Date()
  private var lastHistoryWrite = Date.distantPast
  private var terminalStatus: String?
@@ -82,6 +84,7 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
   client.onReady = { [weak self] in
    guard let self, self.terminalStatus == nil else { return }
    self.offset = Int(Date().timeIntervalSince(self.began) * 1000)
+   self.sentBytes = 0
   }
   client.reconnectsWhenServerFinishes = true
   state.status = "连接 Soniox…"
@@ -178,8 +181,20 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
     lastLevelReport = Date()
     CaptureIPC.audioLevel(peakDB: SpeechChunker.dbfs(peak))
    }
-   audio?.append(chunk)
-   client.send(chunk, voiced: peak > 300)
+   guard let audio else { client.send(chunk, voiced: peak > 300); continue }
+   audio.append(chunk)
+   let start = recordedBytes / 32
+   recordedBytes += chunk.count
+   client.send(chunk, voiced: peak > 300) { [weak self] in
+    guard let self else { return }
+    // Wall time, the socket's PCM clock, and the saved audio diverge on pauses or drops.
+    let ms = self.offset + self.sentBytes / 32
+    if self.sentBytes == 0 || self.history?.playbackMS(ms) != start {
+     if self.history?.audioTimeline == nil { self.history?.audioTimeline = [] }
+     self.history?.audioTimeline?.append(.init(captionMS: ms, audioMS: start))
+    }
+    self.sentBytes += chunk.count
+   }
   }
  }
  private func conversionFailed() {
@@ -199,6 +214,7 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
   client.queue.async { [self] in state.status = "录屏已继续"; publish() }
  }
  override func broadcastFinished() {
+  audio?.close()
   CaptureIPC.event(.stopped)
   // ReplayKit may end the process soon after this returns: save first, then
   // give Soniox a short, bounded chance to return final tokens.

@@ -30,6 +30,7 @@ final class SettingsStore {
 @MainActor @Observable
 final class HistoryStore {
  var entries: [HistoryEntry] = []
+ private(set) var reviews: [String: CaptionReview] = [:]
  var lastError = ""
  private static let deletedKey = "LiveSubs.history.deleted"
  private let fm = FileManager.default
@@ -55,6 +56,26 @@ final class HistoryStore {
    .compactMap(HistoryEntry.decode)
    .filter { !gone.contains($0.id) && !$0.isEmpty }
    .sorted { $0.started > $1.started }
+  for entry in entries where reviews[entry.id] == nil {
+   let file = dir.appendingPathComponent(entry.id + ".review")
+   guard fm.fileExists(atPath: file.path) else { continue }
+   do { reviews[entry.id] = try JSONDecoder().decode(CaptionReview.self, from: Data(contentsOf: file)) }
+   catch { lastError = "校订记录读取失败" }
+  }
+ }
+
+ @discardableResult
+ func save(_ review: CaptionReview, for entry: HistoryEntry) -> Bool {
+  guard entry.ended != nil, let dir = directory, entries.contains(where: { $0.id == entry.id }) else { return false }
+  let file = dir.appendingPathComponent(entry.id + ".review")
+  do {
+   try JSONEncoder().encode(review).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+   reviews[entry.id] = review
+   return true
+  } catch {
+   lastError = "校订保存失败，请检查存储空间"
+   return false
+  }
  }
 
  private func importShared() {
@@ -64,7 +85,8 @@ final class HistoryStore {
   for url in urls where url.pathExtension == "json" {
    guard let data = try? Data(contentsOf: url), let entry = HistoryEntry.decode(data), !gone.contains(entry.id) else { continue }
    let target = dir.appendingPathComponent(entry.id + ".json")
-   if let existing = (try? Data(contentsOf: target)).flatMap(HistoryEntry.decode), existing.updated >= entry.updated { continue }
+   if let existing = (try? Data(contentsOf: target)).flatMap(HistoryEntry.decode),
+      existing.updated > entry.updated || (existing.updated == entry.updated && (existing.ended != nil || entry.ended == nil)) { continue }
    do { try data.write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
    catch { lastError = "历史记录导入失败" }
   }
@@ -73,7 +95,8 @@ final class HistoryStore {
    let id = url.deletingPathExtension().lastPathComponent
    if gone.contains(id) { try? fm.removeItem(at: url); continue }
    let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
-   guard Date().timeIntervalSince(modified) > 5, !compressing.contains(id) else { continue }
+   let ended = (try? Data(contentsOf: dir.appendingPathComponent(id + ".json"))).flatMap(HistoryEntry.decode)?.ended
+   guard ended != nil || Date().timeIntervalSince(modified) > 120, !compressing.contains(id) else { continue }
    compressing.insert(id)
    let target = dir.appendingPathComponent(id + ".m4a")
    Task.detached(priority: .utility) {
@@ -103,22 +126,24 @@ final class HistoryStore {
  }
 
  func delete(_ entry: HistoryEntry) {
+  reviews.removeValue(forKey: entry.id)
   var gone = deleted; gone.insert(entry.id); deleted = gone
   if let dir = directory { try? fm.removeItem(at: dir.appendingPathComponent(entry.id + ".json")) }
   if let shared = Store.sessionsDirectory { try? fm.removeItem(at: shared.appendingPathComponent(entry.id + ".json")) }
   for dir in [directory, Store.sessionsDirectory].compactMap({ $0 }) {
-   for ext in ["m4a", "pcm"] { try? fm.removeItem(at: dir.appendingPathComponent(entry.id + "." + ext)) }
+   for ext in ["m4a", "pcm", "review"] { try? fm.removeItem(at: dir.appendingPathComponent(entry.id + "." + ext)) }
   }
   entries.removeAll { $0.id == entry.id }
   Diagnostics.record("history.deleted")
  }
 
  /// Writes an export file into the app's temporary directory for sharing.
- func exportFile(_ entry: HistoryEntry, mode: DisplayMode, srt: Bool) -> URL? {
-  let name = "双语字幕-" + entry.title.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: " ", with: "_") + (srt ? ".srt" : ".txt")
+ func exportFile(_ entry: HistoryEntry, mode: DisplayMode, srt: Bool, version: [HistoryEntry.Row]? = nil) -> URL? {
+  let label = version == nil ? "实时版" : "校订版"
+  let name = "\(mode.title)-\(label)-\(entry.id.prefix(8))-" + entry.title.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: " ", with: "_") + (srt ? ".srt" : ".txt")
   let url = fm.temporaryDirectory.appendingPathComponent(name)
   do {
-   try (srt ? entry.srt(mode) : entry.plainText(mode)).write(to: url, atomically: true, encoding: .utf8)
+   try (srt ? entry.srt(mode, using: version) : entry.plainText(mode, using: version)).write(to: url, atomically: true, encoding: .utf8)
    return url
   } catch { lastError = "导出失败"; return nil }
  }
@@ -133,11 +158,19 @@ final class HistoryStore {
    Segment(lane: .original, text: "Hello everyone, welcome back.", start: 0, end: 1800, approximate: false),
    Segment(lane: .translation, text: "大家好，欢迎回来。", start: 2000, end: 2000, approximate: true),
    Segment(lane: .original, text: "Today we talk about rivers.", start: 2500, end: 4200, approximate: false),
-   Segment(lane: .translation, text: "今天我们聊聊河流。", start: 4400, end: 4400, approximate: true)
+   Segment(lane: .translation, text: "今天我们聊聊河流。", start: 4400, end: 4400, approximate: true),
+   Segment(lane: .original, text: "How far does the water travel?", start: 5000, end: 7200, approximate: false)
   ])
   entry.ended = Date(timeIntervalSince1970: 1_800_000_100)
   var gone = deleted; gone.remove(entry.id); deleted = gone
   if let data = entry.encoded() { try? data.write(to: dir.appendingPathComponent(entry.id + ".json"), options: .atomic) }
+  let pcm = dir.appendingPathComponent(entry.id + ".pcm")
+  let audio = dir.appendingPathComponent(entry.id + ".m4a")
+  if !fm.fileExists(atPath: audio.path), let writer = SessionAudioWriter(url: pcm) {
+   writer.append(Data(count: 8 * 32_000))
+   writer.close()
+   SessionAudio.compress(pcm: pcm, to: audio)
+  }
  }
  #endif
 }

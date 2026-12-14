@@ -32,22 +32,28 @@ enum DisplayMode: String, Codable, Sendable, CaseIterable, Identifiable {
  }
 }
 
-/// Shape of the PiP caption window. `classic` is the preview 4 shape (height
-/// follows font and line count) and stays the default; `strip` is the optional
-/// wide, flat 3:1 subtitle bar added in preview 5.
+/// The original automatic canvas plus six fixed aspect ratios.
 enum PiPShape: String, Codable, Sendable, CaseIterable, Identifiable {
- case classic, strip
+ case classic, strip, wide, cinema, standard, card, square
  var id: String { rawValue }
  var title: String {
-  switch self { case .classic: "经典"; case .strip: "长条" }
+  switch self {
+  case .classic: "自动"
+  case .strip: "长条"
+  case .wide: "超宽"
+  case .cinema: "影院"
+  case .standard: "宽屏"
+  case .card: "卡片"
+  case .square: "方形"
+  }
  }
 }
 
 enum CaptionColor: String, Codable, Sendable, CaseIterable, Identifiable {
- case white, yellow, cyan, green, gray
+ case white, yellow, cyan, green, gray, ink, slate
  var id: String { rawValue }
  var title: String {
-  switch self { case .white: "白"; case .yellow: "黄"; case .cyan: "青"; case .green: "绿"; case .gray: "灰" }
+  switch self { case .white: "白"; case .yellow: "黄"; case .cyan: "青"; case .green: "绿"; case .gray: "灰"; case .ink: "墨黑"; case .slate: "深灰" }
  }
  /// sRGB components 0...1
  var rgb: (Double, Double, Double) {
@@ -57,8 +63,32 @@ enum CaptionColor: String, Codable, Sendable, CaseIterable, Identifiable {
   case .cyan: (0.45, 0.9, 1)
   case .green: (0.55, 0.95, 0.55)
   case .gray: (0.72, 0.72, 0.74)
+  case .ink: (0.04, 0.07, 0.11)
+  case .slate: (0.19, 0.25, 0.30)
   }
  }
+}
+
+enum CaptionPalette: String, Codable, CaseIterable, Sendable {
+ case black = "黑白", gold = "黑金", sky = "浅蓝", mint = "薄荷", blue = "灰蓝", purple = "紫罗兰", orange = "陶橙", forest = "松绿"
+ var background: Int {
+  switch self {
+  case .black, .gold: 0
+  case .sky: 0xC5EBFF
+  case .mint: 0xD6F4D8
+  case .blue: 0x324760
+  case .purple: 0x44317D
+  case .orange: 0x893819
+  case .forest: 0x115949
+  }
+ }
+ var light: Bool { self == .sky || self == .mint }
+ var original: CaptionColor { light ? .slate : (self == .black || self == .gold ? .gray : .white) }
+ var translation: CaptionColor { light ? .ink : (self == .gold ? .yellow : .white) }
+}
+
+enum CaptionWeight: String, Codable, CaseIterable, Sendable {
+ case regular = "常规", medium = "中等", semibold = "半粗", bold = "粗体"
 }
 
 enum CaptionPosition: String, Codable, Sendable, CaseIterable, Identifiable {
@@ -73,7 +103,11 @@ struct SubtitleStyle: Codable, Sendable, Equatable {
  var fontSize: Double = 30          // points at the 1280-wide PiP canvas scale /2
  var translationColor: CaptionColor = .white
  var originalColor: CaptionColor = .gray
- var backgroundOpacity: Double = 1.0 // PiP canvas itself is always black
+ var backgroundOpacity: Double = 1.0
+ var palette: CaptionPalette?
+ var originalSize: Double?
+ var originalWeight: CaptionWeight?
+ var translationWeight: CaptionWeight?
  var lines: Int = 2                  // lines per lane
  var translationFirst: Bool = false  // false: original on top
  var position: CaptionPosition = .bottom
@@ -81,10 +115,17 @@ struct SubtitleStyle: Codable, Sendable, Equatable {
  static let fontRange: ClosedRange<Double> = 18...48
  static let lineRange: ClosedRange<Int> = 1...4
  static let opacityRange: ClosedRange<Double> = 0.3...1.0
+ var theme: CaptionPalette { palette ?? .black }
+ mutating func apply(_ choice: CaptionPalette) {
+  palette = choice
+  translationColor = choice.translation
+  originalColor = choice.original
+ }
  /// Clamps a decoded or user-provided style into supported bounds.
  func normalized() -> SubtitleStyle {
   var s = self
   s.fontSize = min(max(fontSize.isFinite ? fontSize : 30, Self.fontRange.lowerBound), Self.fontRange.upperBound)
+  if let size = originalSize { s.originalSize = min(max(size.isFinite ? size : 24, 14), 48) }
   s.lines = min(max(lines, Self.lineRange.lowerBound), Self.lineRange.upperBound)
   s.backgroundOpacity = min(max(backgroundOpacity.isFinite ? backgroundOpacity : 1, Self.opacityRange.lowerBound), Self.opacityRange.upperBound)
   return s

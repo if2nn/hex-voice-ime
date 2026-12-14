@@ -28,9 +28,14 @@ public struct DualCaptionsPage: View {
  @State private var history = HistoryStore()
  @State private var pip = CaptionPiP()
  private static let installed: Void = Diagnostics.install()
- public init() { Self.installed }
+ private let model: CaptionModel?
+ public init(model: CaptionModel? = nil) {
+  self.model = model
+  _ = Self.installed
+ }
  public var body: some View {
   LiveView()
+   .environment(\.captionModel, model)
    .environment(settings)
    .environment(history)
    .environment(pip)
@@ -125,6 +130,8 @@ struct DualQuietButtonStyle: ButtonStyle {
 
 @available(iOS 26.0, *)
 struct LiveView: View {
+ @State private var editingStyle = false
+ @Environment(\.captionModel) private var model
  @Environment(CaptionPiP.self) private var pip
  @Environment(SettingsStore.self) private var settings
  @Environment(HistoryStore.self) private var history
@@ -197,21 +204,21 @@ struct LiveView: View {
      Picker("模式", selection: $store.settings.display) {
       ForEach(DisplayMode.allCases) { Text($0.title).tag($0) }
      }.pickerStyle(.segmented).padding(.horizontal, 12).padding(.vertical, 10).accessibilityIdentifier("settings.display")
-     DualDivider()
-     Picker("悬浮窗形状", selection: $store.settings.pipShape) {
-      ForEach(PiPShape.allCases) { Text($0.title).tag($0) }
-     }.pickerStyle(.segmented).padding(.horizontal, 12).padding(.vertical, 10).accessibilityIdentifier("settings.pipShape")
-     DualNote(text: store.settings.pipShape == .strip ? "长条：宽而扁的字幕条，约两行双语。" : "经典：高度随字号与行数变化。")
     }
 
     DualHeader(title: "字幕样式")
-    StyleSection()
+    SectionCard {
+     Button { editingStyle = true } label: {
+      DualLinkLabel(title: "悬浮窗样式 · \(store.settings.pipShape.title) · \(store.settings.style.theme.rawValue)", icon: "slider.horizontal.3")
+     }.buttonStyle(.plain).accessibilityIdentifier("settings.style")
+    }
+    .sheet(isPresented: $editingStyle) { CaptionStudio(settings: $store.settings) }
 
     DualHeader(title: "录音")
     SessionAudioSection().environment(history)
 
     SectionCard {
-     NavigationLink { HistoryListView().environment(history) } label: { DualLinkLabel(title: "字幕记录", icon: "clock.arrow.circlepath") }
+     NavigationLink { HistoryListView().environment(history).environment(\.captionModel, model) } label: { DualLinkLabel(title: "字幕记录与重译", icon: "clock.arrow.circlepath") }
       .buttonStyle(.plain)
      DualDivider()
      NavigationLink { DiagnosticsView() } label: { DualLinkLabel(title: "诊断", icon: "stethoscope") }
@@ -225,48 +232,6 @@ struct LiveView: View {
   .background(DualTheme.background)
   .tint(DualTheme.text)
   .navigationTitle("同传字幕").navigationBarTitleDisplayMode(.inline)
- }
-}
-
-/// The caption style's rows, with a preview above them.
-@available(iOS 26.0, *)
-struct StyleSection: View {
- @Environment(SettingsStore.self) private var settings
- var body: some View {
-  @Bindable var store = settings
-  SectionCard {
-   StylePreview(settings: store.settings)
-    .clipShape(UnevenRoundedRectangle(topLeadingRadius: DualTheme.cardRadius, topTrailingRadius: DualTheme.cardRadius))
-   VStack(alignment: .leading, spacing: 2) {
-    Text("字号 \(Int(store.settings.style.fontSize))").foregroundStyle(DualTheme.text)
-    Slider(value: $store.settings.style.fontSize, in: SubtitleStyle.fontRange, step: 1)
-     .accessibilityIdentifier("settings.fontSize")
-   }.padding(.horizontal, 16).padding(.vertical, 8)
-   DualDivider()
-   Stepper("每种文字最多 \(store.settings.style.lines) 行", value: $store.settings.style.lines, in: SubtitleStyle.lineRange)
-    .foregroundStyle(DualTheme.text).padding(.horizontal, 16).padding(.vertical, 8)
-    .accessibilityIdentifier("settings.lines")
-   DualDivider()
-   DualRow(title: "译文颜色") {
-    Picker("译文颜色", selection: $store.settings.style.translationColor) {
-     ForEach(CaptionColor.allCases) { Text($0.title).tag($0) }
-    }.accessibilityIdentifier("settings.translationColor")
-   }
-   DualDivider()
-   DualRow(title: "原文颜色") {
-    Picker("原文颜色", selection: $store.settings.style.originalColor) {
-     ForEach(CaptionColor.allCases) { Text($0.title).tag($0) }
-    }.accessibilityIdentifier("settings.originalColor")
-   }
-   DualDivider()
-   Toggle("译文在上", isOn: $store.settings.style.translationFirst)
-    .foregroundStyle(DualTheme.text).padding(.horizontal, 16).padding(.vertical, 8)
-    .accessibilityIdentifier("settings.order")
-   DualDivider()
-   Picker("位置", selection: $store.settings.style.position) {
-    ForEach(CaptionPosition.allCases) { Text($0.title).tag($0) }
-   }.pickerStyle(.segmented).padding(.horizontal, 12).padding(.vertical, 10).accessibilityIdentifier("settings.position")
-  }
  }
 }
 
@@ -351,178 +316,6 @@ struct SessionAudioSection: View {
   .confirmationDialog("清空所有已保存的音频？文字记录保留。", isPresented: $confirmClear, titleVisibility: .visible) {
    Button("清空", role: .destructive) { history.clearAudio() }
   }
- }
-}
-
-/// Plays one session's audio.
-@available(iOS 26.0, *)
-struct SessionAudioPlayer: View {
- let url: URL
- @State private var player: AVAudioPlayer?
- @State private var playing = false
- @State private var position: Double = 0
- private let tick = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
- var body: some View {
-  HStack(spacing: 12) {
-   Button {
-    guard let player else { return }
-    if player.isPlaying { player.pause() } else {
-     try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-     try? AVAudioSession.sharedInstance().setActive(true)
-     player.play()
-    }
-    playing = player.isPlaying
-   } label: { Image(systemName: playing ? "pause.fill" : "play.fill").font(.title3).frame(width: 32, height: 32) }
-    .buttonStyle(.plain).accessibilityIdentifier("history.audio.play").accessibilityLabel(playing ? "暂停" : "播放")
-   Slider(value: $position, in: 0...max(player?.duration ?? 1, 1)) { editing in
-    if !editing { player?.currentTime = position }
-   }.accessibilityIdentifier("history.audio.slider")
-   Text(HistoryEntry.clock(Int((player?.duration ?? 0) * 1000))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-  }
-  .onAppear { player = try? AVAudioPlayer(contentsOf: url); player?.prepareToPlay() }
-  .onDisappear { player?.stop() }
-  .onReceive(tick) { _ in
-   guard let player else { return }
-   if player.isPlaying { position = player.currentTime }
-   playing = player.isPlaying
-  }
- }
-}
-
-// MARK: - History
-
-@available(iOS 26.0, *)
-struct HistoryListView: View {
- private static func subtitle(_ entry: HistoryEntry) -> String {
-  let languages = Language.name(entry.source) + " → " + Language.name(entry.target)
-  let state = entry.ended == nil ? " · 进行中" : ""
-  return languages + " · " + HistoryEntry.clock(entry.durationMS) + state
- }
- @Environment(HistoryStore.self) private var history
- var body: some View {
-  Group {
-   if history.entries.isEmpty {
-    ContentUnavailableView("还没有字幕记录", systemImage: "text.bubble",
-     description: Text("每次录屏的完整字幕会自动保存在这里。"))
-     .accessibilityIdentifier("history.empty")
-   } else {
-    List {
-     ForEach(history.entries) { entry in
-      NavigationLink { HistoryDetailView(entry: entry).environment(history) } label: {
-       VStack(alignment: .leading, spacing: 4) {
-        Text(entry.title).font(.headline).foregroundStyle(DualTheme.text)
-        Text(Self.subtitle(entry)).font(.caption).foregroundStyle(DualTheme.muted)
-        if !entry.preview.isEmpty { Text(entry.preview).font(.callout).foregroundStyle(DualTheme.text).lineLimit(2) }
-       }
-      }
-      .listRowBackground(DualTheme.card)
-      .accessibilityIdentifier("history.row")
-     }
-     .onDelete { offsets in offsets.map { history.entries[$0] }.forEach(history.delete) }
-    }
-    .scrollContentBackground(.hidden)
-   }
-  }
-  .frame(maxWidth: .infinity, maxHeight: .infinity)
-  .background(DualTheme.background)
-  .navigationTitle("字幕记录").navigationBarTitleDisplayMode(.inline)
-  .refreshable { history.refresh() }
-  .onAppear { history.refresh() }
- }
-}
-
-@available(iOS 26.0, *)
-struct HistoryDetailView: View {
- let entry: HistoryEntry
- @Environment(HistoryStore.self) private var history
- @Environment(\.dismiss) private var dismiss
- @State private var mode: DisplayMode = .bilingual
- @State private var confirmDelete = false
- @State private var copied = false
- @State private var exports: [URL] = []
- var body: some View {
-  List {
-   Section {
-    Picker("显示", selection: $mode) {
-     ForEach(DisplayMode.allCases) { Text($0.title).tag($0) }
-    }.pickerStyle(.segmented).accessibilityIdentifier("history.mode")
-   }
-   if let audio = history.audioURL(entry) {
-    Section { SessionAudioPlayer(url: audio) }
-   }
-   Section {
-    ForEach(entry.rows) { row in
-     VStack(alignment: .leading, spacing: 4) {
-      Text(HistoryEntry.clock(row.startMS)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-      if mode != .translationOnly && !row.original.isEmpty { Text(row.original).foregroundStyle(.secondary) }
-      if mode != .originalOnly && !row.translation.isEmpty { Text(row.translation).font(.body.weight(.medium)) }
-     }
-     .textSelection(.enabled)
-    }
-    if !entry.pendingOriginal.isEmpty || !entry.pendingTranslation.isEmpty {
-     Text("未确认尾句：" + [entry.pendingOriginal, entry.pendingTranslation].filter { !$0.isEmpty }.joined(separator: " / "))
-      .font(.caption).foregroundStyle(.secondary)
-    }
-   }
-  }
-  .accessibilityIdentifier("history.detail")
-  .navigationTitle(entry.title)
-  .toolbar {
-   ToolbarItemGroup(placement: .topBarTrailing) {
-    Button { UIPasteboard.general.string = entry.plainText(mode); copied = true } label: {
-     Image(systemName: copied ? "checkmark" : "doc.on.doc")
-    }.accessibilityIdentifier("history.copy").accessibilityLabel("复制")
-    ShareLink(items: exports) { Image(systemName: "square.and.arrow.up") }
-     .disabled(exports.isEmpty)
-     .accessibilityIdentifier("history.share").accessibilityLabel("分享")
-    Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
-     .accessibilityIdentifier("history.delete").accessibilityLabel("删除记录")
-   }
-  }
-  // Export files are written once per display mode, not on every body pass.
-  .task(id: mode) {
-   exports = [history.exportFile(entry, mode: mode, srt: false), history.exportFile(entry, mode: mode, srt: true), history.audioURL(entry)].compactMap { $0 }
-  }
-  .confirmationDialog("删除这条字幕记录？", isPresented: $confirmDelete, titleVisibility: .visible) {
-   Button("删除", role: .destructive) { history.delete(entry); dismiss() }.accessibilityIdentifier("history.delete.confirm")
-  }
-  .overlay(alignment: .bottom) {
-   if copied {
-    Text("已复制").font(.callout).padding(.horizontal, 14).padding(.vertical, 8)
-     .background(.regularMaterial, in: Capsule()).padding(.bottom, 24).accessibilityIdentifier("history.copied")
-   }
-  }
- }
-}
-
-// MARK: - Style preview
-
-/// SwiftUI preview of the caption style over a sample picture.
-@available(iOS 26.0, *)
-struct StylePreview: View {
- let settings: AppSettings
- private func color(_ c: CaptionColor) -> Color { let (r, g, b) = c.rgb; return Color(red: r, green: g, blue: b) }
- var body: some View {
-  let s = settings.style.normalized()
-  let original = Text("This is what the speaker said.").font(.system(size: s.fontSize * 0.55 * (settings.display == .originalOnly ? 1.28 : 1), weight: .medium)).foregroundStyle(color(s.originalColor))
-  let translated = Text("这是说话人刚才说的话。").font(.system(size: s.fontSize * 0.7, weight: .semibold)).foregroundStyle(color(s.translationColor))
-  ZStack(alignment: s.position == .top ? .top : (s.position == .center ? .center : .bottom)) {
-   LinearGradient(colors: [.indigo, .teal, .orange.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)
-   VStack(spacing: 4) {
-    switch settings.display {
-    case .originalOnly: original
-    case .translationOnly: translated
-    case .bilingual:
-     if s.translationFirst { translated; original } else { original; translated }
-    }
-   }
-   .multilineTextAlignment(.center).lineLimit(s.lines)
-   .padding(.horizontal, 12).padding(.vertical, 8)
-   .background(Color.black.opacity(s.backgroundOpacity), in: RoundedRectangle(cornerRadius: 8))
-   .padding(10)
-  }
-  .frame(height: 150)
-  .accessibilityIdentifier("settings.preview")
  }
 }
 

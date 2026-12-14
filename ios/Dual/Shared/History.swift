@@ -19,6 +19,15 @@ struct HistoryEntry: Codable, Sendable, Identifiable, Equatable {
  var source: String
  var target: String
  var lines: [Line] = []
+ var audioTimeline: [AudioAnchor]?
+ struct AudioAnchor: Codable, Equatable, Sendable {
+  let captionMS: Int
+  let audioMS: Int
+ }
+ func playbackMS(_ ms: Int) -> Int {
+  guard let anchor = audioTimeline?.last(where: { $0.captionMS <= ms }) else { return ms }
+  return anchor.audioMS + (ms - anchor.captionMS)
+ }
  /// Uncertain partial text at the time of the last write (not final).
  var pendingOriginal = ""
  var pendingTranslation = ""
@@ -68,8 +77,8 @@ struct HistoryEntry: Codable, Sendable, Identifiable, Equatable {
  }
  static func joiner(_ a: String, _ b: String) -> String { HistoryEntryJoin.separator(a, b) }
 
- func plainText(_ mode: DisplayMode) -> String {
-  rows.map { row in
+ func plainText(_ mode: DisplayMode, using version: [Row]? = nil) -> String {
+  (version ?? rows).map { row in
    let stamp = "[" + HistoryEntry.clock(row.startMS) + "]"
    switch mode {
    case .originalOnly: return row.original.isEmpty ? nil : stamp + " " + row.original
@@ -82,9 +91,9 @@ struct HistoryEntry: Codable, Sendable, Identifiable, Equatable {
  }
  /// SRT with original timing; translation shares its original's cue. Cues are in time
  /// order and never overlap.
- func srt(_ mode: DisplayMode) -> String {
+ func srt(_ mode: DisplayMode, using version: [Row]? = nil) -> String {
   var cues: [(start: Int, end: Int, body: String)] = []  // end is set below
-  for row in rows {
+  for row in version ?? rows {
    let body: String
    switch mode {
    case .originalOnly: body = row.original
