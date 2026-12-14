@@ -6,7 +6,7 @@ import Foundation
 /// so glyphs are rasterised at the density they are shown at, instead of a fixed
 /// 1280 px frame (preview 4) that the compositor resampled.
 ///
-/// Two shapes (Settings → 悬浮窗形状):
+/// The adaptive canvas and six presets:
 /// - `classic` (default, the preview 4 shape): height follows font size, line
 ///   count and display mode, as before;
 /// - `strip` (optional): a fixed 480 × 112 pt (≈4.3:1) subtitle bar, wide and
@@ -31,6 +31,11 @@ struct CaptionCanvas: Equatable, Sendable {
   switch s.pipShape {
   case .strip:
    return stripPointHeight
+  case .wide: return 160
+  case .cinema: return 204
+  case .standard: return 270
+  case .card: return 360
+  case .square: return 480
   case .classic:
    // Room for the chosen lines at the chosen size, plus a footnote band.
    let t = CaptionTypography.natural(s)
@@ -92,7 +97,7 @@ struct CaptionTypography: Equatable, Sendable {
   // The style's font size (18…48, default 30) maps to 13.5…36 pt; default 22.5 pt
   // (preview 4 drew fontSize × 2 px on a 1280 px canvas: the same proportion).
   let main = s.style.fontSize * 0.75
-  let secondary = s.display == .originalOnly ? main : main * 0.78
+  let secondary = s.style.originalSize.map { $0 * 0.75 } ?? (s.display == .originalOnly ? main : main * 0.78)
   return CaptionTypography(mainPoints: main, secondaryPoints: secondary, lines: s.style.lines,
                            noticePoints: footnotePoints, noticeHeight: 0)
  }

@@ -3,9 +3,30 @@ import SwiftUI
 
 /// Live captions (Dual) as one of the home screen's pages.
 struct DualCaptionsSettingsPage: View {
+    private var captionModel: CaptionModel? {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing-caption-model") {
+            return CaptionModel(name: "本地测试模型") { _, text in
+                try await Task.sleep(for: .seconds(1))
+                let object = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
+                let sentence = object?["sentence"] as? String ?? ""
+                if sentence.contains("Hello") { return "各位好，欢迎再次收看。" }
+                if sentence.contains("Today") { return "今天的主题是河流。" }
+                return "水流途经多远？"
+            }
+        }
+        #endif
+        let settings = CloudSettings()
+        guard settings.hasLanguageModel else { return nil }
+        let config = LanguageModelClient.Configuration(settings: settings)
+        return CaptionModel(name: config.model) { system, text in
+            try await LanguageModelClient.complete(system: system, text: text, configuration: config)
+        }
+    }
+
     var body: some View {
         if #available(iOS 26.0, *) {
-            DualCaptionsPage()
+            DualCaptionsPage(model: captionModel)
                 .toolbarBackground(HexTheme.bgDeep, for: .navigationBar)
                 .onDisappear { DualCaptionsJournal.importSessions() }
         } else {

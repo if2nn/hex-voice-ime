@@ -65,10 +65,11 @@ final class Soniox: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
    if Date().timeIntervalSince(self.lastReceive)>35 && Date().timeIntervalSince(self.lastVoice)<10 {self.retry()}
   };timer=t;t.resume()
  }
- func send(_ data:Data,voiced:Bool){queue.async{
+ func send(_ data:Data,voiced:Bool, accepted: (@Sendable () -> Void)? = nil){queue.async{
   if voiced{self.lastVoice=Date()}
   guard self.ready,!self.ending,self.pending+data.count<=96000 else{CaptureIPC.audioDropped(bytes:data.count);return}
   self.pending+=data.count;let g=self.generation
+  accepted?()
   CaptureIPC.audioSent(bytes:data.count)
   self.ws?.send(.data(data)){err in self.queue.async{
    guard g==self.generation else{return}
